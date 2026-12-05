@@ -30,6 +30,8 @@ import ComplianceCentre from "@/pages/ComplianceCentre";
 import CheltenhamSupervisor from "@/pages/CheltenhamSupervisor";
 import Training from "@/pages/Training";
 import PublicVehicleFamiliarisation from "@/pages/PublicVehicleFamiliarisation";
+import IncidentInvestigations from "@/pages/IncidentInvestigations";
+import PublicIncidentResponse from "@/pages/PublicIncidentResponse";
 
 function DashboardPage({ children }: { children: React.ReactNode }) {
   return <DashboardLayout>{children}</DashboardLayout>;
@@ -59,6 +61,7 @@ function DriverSignOnRoute() { return <DashboardPage><DriverSignOn /></Dashboard
 function DriverAttendanceRoute() { return <DashboardPage><DriverAttendance /></DashboardPage>; }
 function ComplianceRoute() { return <DashboardPage><ComplianceCentre /></DashboardPage>; }
 function TrainingRoute() { return <DashboardPage><Training /></DashboardPage>; }
+function InvestigationsRoute() { return <DashboardPage><IncidentInvestigations /></DashboardPage>; }
 
 function Router() {
   const { profile } = useWorkspace();
@@ -94,6 +97,7 @@ function Router() {
       <Route path={"/compliance"} component={ComplianceRoute} />
       <Route path={"/vehicle-familiarisation"} component={PublicVehicleFamiliarisation} />
       <Route path={"/training"} component={TrainingRoute} />
+      <Route path={"/investigations"} component={InvestigationsRoute} />
       <Route path={"/404"} component={NotFound} />
       <Route component={NotFound} />
     </Switch>
