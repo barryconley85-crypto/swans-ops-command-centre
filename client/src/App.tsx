@@ -30,6 +30,8 @@ import ComplianceCentre from "@/pages/ComplianceCentre";
 import CheltenhamSupervisor from "@/pages/CheltenhamSupervisor";
 import Training from "@/pages/Training";
 import PublicVehicleFamiliarisation from "@/pages/PublicVehicleFamiliarisation";
+import IncidentInvestigations from "@/pages/IncidentInvestigations";
+import PublicIncidentResponse from "@/pages/PublicIncidentResponse";
 
 function DashboardPage({ children }: { children: React.ReactNode }) {
   return <DashboardLayout>{children}</DashboardLayout>;
@@ -59,11 +61,14 @@ function DriverSignOnRoute() { return <DashboardPage><DriverSignOn /></Dashboard
 function DriverAttendanceRoute() { return <DashboardPage><DriverAttendance /></DashboardPage>; }
 function ComplianceRoute() { return <DashboardPage><ComplianceCentre /></DashboardPage>; }
 function TrainingRoute() { return <DashboardPage><Training /></DashboardPage>; }
+function InvestigationsRoute() { return <DashboardPage><IncidentInvestigations /></DashboardPage>; }
 
 function Router() {
   const { profile } = useWorkspace();
   const [location, setLocation] = useLocation();
-  useEffect(() => { if (profile?.memberRole === "depot_supervisor" && location !== "/cheltenham-supervisor" && location !== "/vehicle-familiarisation") setLocation("/cheltenham-supervisor"); }, [profile, location, setLocation]);
+  useEffect(() => { if (profile?.memberRole === "depot_supervisor" && location !== "/cheltenham-supervisor" && location !== "/vehicle-familiarisation" && !location.startsWith("/investigation-response/")) setLocation("/cheltenham-supervisor"); }, [profile, location, setLocation]);
+  // Private response links are bearer-token pages and must work without an OCS login.
+  if (location.startsWith("/investigation-response/")) return <PublicIncidentResponse token={decodeURIComponent(location.slice("/investigation-response/".length).split("?")[0])} />;
   // The driver familiarisation page is a public training link. Keep it reachable even
   // when the browser is already signed in as a restricted depot supervisor.
   if (location === "/vehicle-familiarisation") return <PublicVehicleFamiliarisation />;
@@ -94,6 +99,7 @@ function Router() {
       <Route path={"/compliance"} component={ComplianceRoute} />
       <Route path={"/vehicle-familiarisation"} component={PublicVehicleFamiliarisation} />
       <Route path={"/training"} component={TrainingRoute} />
+      <Route path={"/investigations"} component={InvestigationsRoute} />
       <Route path={"/404"} component={NotFound} />
       <Route component={NotFound} />
     </Switch>
