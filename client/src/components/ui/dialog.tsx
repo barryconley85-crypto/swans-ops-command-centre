@@ -124,19 +124,17 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-[60] flex h-[100dvh] max-h-[100dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-4 overflow-hidden rounded-none border-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg duration-200 sm:fixed sm:top-[50%] sm:left-[50%] sm:z-50 sm:h-auto sm:max-h-[min(85vh,800px)] sm:w-full sm:max-w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:gap-4 sm:rounded-lg sm:border sm:p-6 sm:shadow-lg sm:grid",
+          "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-[60] block h-[100dvh] max-h-[100dvh] w-full max-w-none translate-x-0 translate-y-0 overflow-y-auto overscroll-y-contain touch-pan-y rounded-none border-0 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+3.5rem)] shadow-lg duration-200 sm:fixed sm:top-[50%] sm:left-[50%] sm:z-50 sm:h-auto sm:max-h-[min(85vh,800px)] sm:w-full sm:max-w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:gap-4 sm:rounded-lg sm:border sm:p-6 sm:shadow-lg sm:grid sm:overflow-y-auto",
           className
         )}
         onEscapeKeyDown={handleEscapeKeyDown}
         {...props}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y pt-10 sm:contents">
-          {children}
-        </div>
+        {children}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute right-4 top-4 z-[70] rounded-xs bg-background/90 p-2 opacity-80 shadow-sm transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute right-4 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[70] sm:top-4 rounded-xs bg-background/90 p-2 opacity-80 shadow-sm transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
