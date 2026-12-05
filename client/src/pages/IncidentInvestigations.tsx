@@ -96,7 +96,6 @@ export default function IncidentInvestigations() {
       const sent = data.invitations.filter((item: any) => item.inviteStatus === "sent").length;
       const manual = data.invitations.filter((item: any) => item.responseUrl).length;
       toast.success("Investigation created. " + sent + " invitation(s) emailed." + (manual ? " " + manual + " link(s) need sharing manually." : ""));
-      await load();
     } catch (error) { toast.error(error instanceof Error ? error.message : "The investigation could not be created."); }
     finally { setSaving(false); }
   };
