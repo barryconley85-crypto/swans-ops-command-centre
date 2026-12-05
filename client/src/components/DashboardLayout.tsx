@@ -87,7 +87,7 @@ const menuItems = [
   { icon: FileBarChart, label: "Driver attendance", path: "/driver-attendance" },
   { icon: ShieldCheck, label: "Compliance Centre", path: "/compliance", managerOnly: true },
   { icon: GraduationCap, label: "Training", path: "/training", managerOnly: true },
-  { icon: ClipboardList, label: "Incident investigations", path: "/investigations", managerOnly: true },
+  { icon: ClipboardList, label: "Incident investigations", path: "/investigations", leadOnly: true },
   { icon: CalendarDays, label: "Rota & on-call", path: "/rota" },
   { icon: Headphones, label: "On-call portal", path: "/on-call" },
   { icon: HandHeart, label: "Help & cover", path: "/help" },
