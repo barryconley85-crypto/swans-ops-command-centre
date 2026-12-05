@@ -34,7 +34,7 @@ export default function IncidentInvestigations() {
   const [outcome, setOutcome] = useState("");
   const [updatingOutcome, setUpdatingOutcome] = useState(false);
 
-  const canManage = ["lead", "manager"].includes(profile?.memberRole || "");
+  const canManage = profile?.memberRole === "lead";
   const selected = investigations.find(item => item.id === selectedId) || null;
   const pendingCount = investigations.reduce((sum, item) => sum + item.responses.filter(response => response.status !== "submitted").length, 0);
   const submittedCount = investigations.reduce((sum, item) => sum + item.responses.filter(response => response.status === "submitted").length, 0);
@@ -114,7 +114,7 @@ export default function IncidentInvestigations() {
     finally { setUpdatingOutcome(false); }
   };
 
-  if (!canManage) return <div className="mx-auto max-w-3xl rounded-2xl border bg-white p-8 text-center"><ShieldCheck className="mx-auto h-8 w-8 text-[#2B8E91]" /><h1 className="mt-3 text-xl font-semibold text-[#17384F]">Restricted management area</h1><p className="mt-2 text-sm text-[#71879A]">Incident investigations are confidential and only available to the operations lead and authorised managers.</p></div>;
+  if (!canManage) return <div className="mx-auto max-w-3xl rounded-2xl border bg-white p-8 text-center"><ShieldCheck className="mx-auto h-8 w-8 text-[#2B8E91]" /><h1 className="mt-3 text-xl font-semibold text-[#17384F]">Restricted management area</h1><p className="mt-2 text-sm text-[#71879A]">Incident investigations are confidential and only available to the operations lead.</p></div>;
 
   return <div className="mx-auto max-w-[1450px] pb-12">
     <header className="relative overflow-hidden rounded-2xl bg-[#102F46] px-5 py-6 text-white shadow-sm sm:px-7">
@@ -131,7 +131,7 @@ export default function IncidentInvestigations() {
     </div>
 
     {showCreate ? <section className="mt-5 rounded-2xl border border-[#D6E4EA] bg-white p-5 shadow-sm">
-      <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#17384F]">Raise a confidential investigation</h2><p className="mt-1 text-xs text-[#71879A]">Only authorised managers can see this record. People invited will receive access to their own response page only.</p></div><button onClick={() => setShowCreate(false)} className="rounded-lg p-2 text-[#71879A] hover:bg-[#F1F5F7]" aria-label="Close"><X className="h-4 w-4" /></button></div>
+      <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#17384F]">Raise a confidential investigation</h2><p className="mt-1 text-xs text-[#71879A]">Only the operations lead can see this record. People invited will receive access to their own response page only.</p></div><button onClick={() => setShowCreate(false)} className="rounded-lg p-2 text-[#71879A] hover:bg-[#F1F5F7]" aria-label="Close"><X className="h-4 w-4" /></button></div>
       <div className="mt-5 grid gap-4 md:grid-cols-2">
         <label className="text-xs font-semibold text-[#526C80]">Incident title<input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Driver failed to attend scheduled shift" className="mt-1.5 h-10 w-full rounded-lg border border-[#C9D9E5] px-3 text-sm font-normal text-[#243B4A]" /></label>
         <label className="text-xs font-semibold text-[#526C80]">Incident date<input type="date" value={incidentDate} onChange={e => setIncidentDate(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-[#C9D9E5] px-3 text-sm font-normal text-[#243B4A]" /></label>
@@ -169,6 +169,6 @@ export default function IncidentInvestigations() {
         </> : <div className="flex min-h-[360px] flex-col items-center justify-center text-center"><FileText className="h-9 w-9 text-[#A5B4BE]" /><h3 className="mt-3 font-semibold text-[#526C80]">Select an investigation</h3><p className="mt-1 max-w-sm text-xs leading-5 text-[#8294A2]">Choose a record from the register to review statements, monitor outstanding responses and record the final management outcome.</p></div>}
       </section>
     </div>
-    <p className="mt-5 flex items-start gap-2 text-[11px] leading-5 text-[#8294A2]"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />Confidentiality is enforced by the server. Investigation records and statements are not read directly by ordinary OCS users or exposed through shared workspace feeds.</p>
+    <p className="mt-5 flex items-start gap-2 text-[11px] leading-5 text-[#8294A2]"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />Confidentiality is enforced by the server. Only the operations lead can access the full investigation. Staff and drivers can access only their own response through a private, expiring link.</p>
   </div>;
 }
