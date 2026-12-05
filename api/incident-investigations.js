@@ -132,9 +132,11 @@ async function managementHandler(req, res, token, manager) {
       const tokenValue = randomBytes(32).toString("base64url");
       const responseId = randomUUID();
       const dueAt = typeof body.dueAt === "number" ? body.dueAt : now + 3 * 24 * 60 * 60 * 1000;
-      const invite = validEmail(email) ? await sendInvite(email, name, APP_URL + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
-      const responseRecord = { investigationId, personType: type, personId: String(person.id), personName: name, recipientEmail: validEmail(email) ? email.trim().toLowerCase() : "", status: "pending", tokenHash: tokenHash(tokenValue), createdAt: now, dueAt, inviteStatus: invite.status, inviteError: invite.error || "", submittedAt: null, statement: "", actionsTaken: "", awareness: "", barriers: "", additionalComments: "" };
+      const responseRecord = { investigationId, personType: type, personId: String(person.id), personName: name, recipientEmail: validEmail(email) ? email.trim().toLowerCase() : "", status: "pending", tokenHash: tokenHash(tokenValue), createdAt: now, dueAt, inviteStatus: "queued", inviteError: "", submittedAt: null, statement: "", actionsTaken: "", awareness: "", barriers: "", additionalComments: "" };
+      // Persist the hashed token before sending the email so a fast click can never race the write.
       await createDoc(token, "ops_incident_responses", responseId, responseRecord);
+      const invite = validEmail(email) ? await sendInvite(email, name, APP_URL + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
+      await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
       invitations.push({ id: responseId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : APP_URL + "/investigation-response/" + tokenValue });
     }
     if (!invitations.length) {
