@@ -66,7 +66,9 @@ function InvestigationsRoute() { return <DashboardPage><IncidentInvestigations /
 function Router() {
   const { profile } = useWorkspace();
   const [location, setLocation] = useLocation();
-  useEffect(() => { if (profile?.memberRole === "depot_supervisor" && location !== "/cheltenham-supervisor" && location !== "/vehicle-familiarisation") setLocation("/cheltenham-supervisor"); }, [profile, location, setLocation]);
+  useEffect(() => { if (profile?.memberRole === "depot_supervisor" && location !== "/cheltenham-supervisor" && location !== "/vehicle-familiarisation" && !location.startsWith("/investigation-response/")) setLocation("/cheltenham-supervisor"); }, [profile, location, setLocation]);
+  // Private response links are bearer-token pages and must work without an OCS login.
+  if (location.startsWith("/investigation-response/")) return <PublicIncidentResponse token={decodeURIComponent(location.slice("/investigation-response/".length).split("?")[0])} />;
   // The driver familiarisation page is a public training link. Keep it reachable even
   // when the browser is already signed in as a restricted depot supervisor.
   if (location === "/vehicle-familiarisation") return <PublicVehicleFamiliarisation />;
