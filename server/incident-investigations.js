@@ -66,6 +66,10 @@ async function updateDoc(token, collectionName, id, data) {
   const mask = Object.keys(data).map(key => "updateMask.fieldPaths=" + encodeURIComponent(key)).join("&");
   await firestoreRequest(token, collectionName + "/" + encodeURIComponent(id) + "?" + mask, { method: "PATCH", body: JSON.stringify({ fields: firestoreFields(data) }) });
 }
+async function deleteField(token, collectionName, id, field) {
+  const response = await fetch(FIRESTORE + "/" + collectionName + "/" + encodeURIComponent(id) + "?updateMask.fieldPaths=" + encodeURIComponent(field), { method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ fields: {} }) });
+  if (!response.ok) throw new Error("A public driver contact field could not be removed.");
+}
 async function managerFromRequest(req, token) {
   const authorization = req.headers.authorization || "";
   if (!authorization.startsWith("Bearer ")) return null;
@@ -94,11 +98,38 @@ async function sendInvite(email, name, url, title, dueAt) {
 async function managementHandler(req, res, token, manager) {
   const action = req.query.action || "list";
   if (req.method === "GET" && action === "directory") {
-    const [members, drivers] = await Promise.all([listDocs(token, "ops_members"), listDocs(token, "ops_drivers")]);
+    const [members, drivers, savedEmails] = await Promise.all([listDocs(token, "ops_members"), listDocs(token, "ops_drivers"), listDocs(token, "ops_driver_contact_emails")]);
+    const emailByDriverId = new Map(savedEmails.map(item => [item.driverId || item.id, item.email || ""]));
+    // Migrate any email fields saved by the first release out of the broadly-readable driver directory.
+    for (const driver of drivers) {
+      if (validEmail(driver.email)) {
+        if (!emailByDriverId.has(driver.id)) {
+          await createDoc(token, "ops_driver_contact_emails", driver.id, { driverId: driver.id, email: driver.email.trim().toLowerCase(), updatedAt: Date.now(), migratedAt: Date.now() });
+          emailByDriverId.set(driver.id, driver.email.trim().toLowerCase());
+        }
+        await deleteField(token, "ops_drivers", driver.id, "email");
+      }
+    }
     return json(res, 200, {
       staff: members.filter(item => item.status === "active" && item.memberRole !== "depot_supervisor").map(item => ({ id: String(item.id), name: item.displayName, email: item.email || "", type: "staff" })).sort((a, b) => a.name.localeCompare(b.name)),
-      drivers: drivers.filter(item => item.active !== false).map(item => ({ id: item.id, name: item.name, email: item.email || "", type: "driver" })).sort((a, b) => a.name.localeCompare(b.name)),
+      drivers: drivers.filter(item => item.active !== false).map(item => ({ id: item.id, name: item.name, email: emailByDriverId.get(item.id) || "", type: "driver" })).sort((a, b) => a.name.localeCompare(b.name)),
     });
+  }
+  if (req.method === "POST" && action === "save-driver-email") {
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+    const driverId = safeText(body.driverId, 128);
+    const email = safeText(body.email, 320).toLowerCase();
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(driverId)) return json(res, 400, { error: "Select a valid driver." });
+    if (email && !validEmail(email)) return json(res, 400, { error: "Enter a valid driver email address." });
+    const driver = await readDoc(token, "ops_drivers/" + encodeURIComponent(driverId));
+    if (!driver) return json(res, 404, { error: "Driver record not found." });
+    const existing = await readDoc(token, "ops_driver_contact_emails/" + encodeURIComponent(driverId));
+    const record = { driverId, email, updatedAt: Date.now(), updatedByUid: manager.uid };
+    if (existing) await updateDoc(token, "ops_driver_contact_emails", driverId, record);
+    else await createDoc(token, "ops_driver_contact_emails", driverId, record);
+    // Never leave contact details in ops_drivers, which is readable by all app users.
+    await deleteField(token, "ops_drivers", driverId, "email").catch(() => {});
+    return json(res, 200, { ok: true });
   }
   if (req.method === "GET" && action === "list") {
     const [investigations, responses] = await Promise.all([listDocs(token, "ops_incident_investigations"), listDocs(token, "ops_incident_responses")]);
@@ -116,7 +147,8 @@ async function managementHandler(req, res, token, manager) {
     const depot = safeText(body.depot, 80);
     const people = Array.isArray(body.people) ? body.people.slice(0, 20) : [];
     if (title.length < 4 || incidentText.length < 10 || !/^\d{4}-\d{2}-\d{2}$/.test(incidentDate) || !people.length) return json(res, 400, { error: "Enter an incident title, date, description and at least one person to invite." });
-    const [members, drivers] = await Promise.all([listDocs(token, "ops_members"), listDocs(token, "ops_drivers")]);
+    const [members, drivers, savedEmails] = await Promise.all([listDocs(token, "ops_members"), listDocs(token, "ops_drivers"), listDocs(token, "ops_driver_contact_emails")]);
+    const privateEmailByDriverId = new Map(savedEmails.map(item => [item.driverId || item.id, item.email || ""]));
     const investigationId = randomUUID();
     const now = Date.now();
     const investigation = { title, incidentText, incidentDate, depot, status: "awaiting_responses", createdAt: now, updatedAt: now, createdByUid: manager.uid, createdByName: manager.displayName || "Operations lead", createdByEmail: manager.email || "", findings: "", outcome: "", closedAt: null };
@@ -128,7 +160,7 @@ async function managementHandler(req, res, token, manager) {
       const source = type === "driver" ? drivers.find(item => item.id === person.id) : members.find(item => String(item.id) === String(person.id));
       if (!source || source.status === "inactive" || source.active === false) continue;
       const name = source.displayName || source.name || "Colleague";
-      const email = safeText(person.email || source.email, 320);
+      const email = safeText(person.email || source.email || (type === "driver" ? privateEmailByDriverId.get(source.id) : ""), 320);
       const tokenValue = randomBytes(32).toString("base64url");
       const responseId = randomUUID();
       const dueAt = typeof body.dueAt === "number" ? body.dueAt : now + 3 * 24 * 60 * 60 * 1000;
