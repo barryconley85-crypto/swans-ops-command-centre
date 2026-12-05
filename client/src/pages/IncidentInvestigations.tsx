@@ -49,8 +49,8 @@ export default function IncidentInvestigations() {
     try {
       const headers = await authHeaders();
       const [listResponse, directoryResponse] = await Promise.all([
-        fetch("/api/incident-investigations?action=list", { headers }),
-        fetch("/api/incident-investigations?action=directory", { headers }),
+        fetch("/api/driver-sign-on?scope=incident-investigations&action=list", { headers }),
+        fetch("/api/driver-sign-on?scope=incident-investigations&action=directory", { headers }),
       ]);
       const listData = await listResponse.json();
       const directoryData = await directoryResponse.json();
@@ -84,7 +84,7 @@ export default function IncidentInvestigations() {
     setSaving(true);
     try {
       const headers = await authHeaders();
-      const response = await fetch("/api/incident-investigations?action=create", {
+      const response = await fetch("/api/driver-sign-on?scope=incident-investigations&action=create", {
         method: "POST", headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({ title, incidentDate, depot, incidentText, people, dueAt: new Date(dueDate + "T17:00:00").getTime() }),
       });
@@ -105,7 +105,7 @@ export default function IncidentInvestigations() {
     setUpdatingOutcome(true);
     try {
       const headers = await authHeaders();
-      const response = await fetch("/api/incident-investigations?action=update", { method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ investigationId: selected.id, findings, outcome, status: close ? "closed" : "under_review" }) });
+      const response = await fetch("/api/driver-sign-on?scope=incident-investigations&action=update", { method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ investigationId: selected.id, findings, outcome, status: close ? "closed" : "under_review" }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "The investigation could not be updated.");
       toast.success(close ? "Investigation signed off and closed." : "Investigation findings saved.");
