@@ -103,7 +103,7 @@ async function managementHandler(req, res, token, manager) {
     // Migrate any email fields saved by the first release out of the broadly-readable driver directory.
     for (const driver of drivers) {
       if (typeof driver.email === "string" && driver.email.trim()) {
-        if (validEmail(driver.email) && !emailByDriverId.has(driver.id)) {
+        if (validEmail(driver.email) && !validEmail(emailByDriverId.get(driver.id))) {
           await createDoc(token, "ops_driver_contact_emails", driver.id, { driverId: driver.id, email: driver.email.trim().toLowerCase(), updatedAt: Date.now(), migratedAt: Date.now() });
           emailByDriverId.set(driver.id, driver.email.trim().toLowerCase());
         }
