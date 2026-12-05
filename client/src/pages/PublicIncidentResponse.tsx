@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
 import { CheckCircle2, Clock3, FileText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
