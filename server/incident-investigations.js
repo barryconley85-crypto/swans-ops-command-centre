@@ -128,7 +128,7 @@ async function managementHandler(req, res, token, manager) {
     if (existing) await updateDoc(token, "ops_driver_contact_emails", driverId, record);
     else await createDoc(token, "ops_driver_contact_emails", driverId, record);
     // Never leave contact details in ops_drivers, which is readable by all app users.
-    await deleteField(token, "ops_drivers", driverId, "email").catch(() => {});
+    await deleteField(token, "ops_drivers", driverId, "email");
     return json(res, 200, { ok: true });
   }
   if (req.method === "GET" && action === "list") {
