@@ -1,0 +1,175 @@
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { firebaseAuth } from "@/lib/firebase";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { AlertCircle, CheckCircle2, ClipboardList, Clock3, Copy, FileText, Plus, RefreshCw, Send, ShieldCheck, Users, X } from "lucide-react";
+
+type DirectoryPerson = { id: string; name: string; email: string; type: "staff" | "driver" };
+type ResponseRecord = { id: string; personName: string; personType: string; recipientEmail: string; status: string; inviteStatus: string; dueAt: number; submittedAt?: number; statement?: string; actionsTaken?: string; awareness?: string; barriers?: string; additionalComments?: string };
+type Investigation = { id: string; title: string; incidentText: string; incidentDate: string; depot: string; status: string; createdAt: number; createdByName: string; findings?: string; outcome?: string; responses: ResponseRecord[] };
+
+const today = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-"); };
+const dateLabel = (value?: string | number) => value ? new Date(typeof value === "number" ? value : value + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Not set";
+const timeLabel = (value?: number) => value ? new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "Not submitted";
+
+export default function IncidentInvestigations() {
+  const { profile } = useWorkspace();
+  const [investigations, setInvestigations] = useState<Investigation[]>([]);
+  const [directory, setDirectory] = useState<DirectoryPerson[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedId, setSelectedId] = useState("");
+  const [title, setTitle] = useState("");
+  const [incidentDate, setIncidentDate] = useState(today());
+  const [depot, setDepot] = useState("");
+  const [incidentText, setIncidentText] = useState("");
+  const [dueDate, setDueDate] = useState(() => { const d = new Date(Date.now() + 3 * 86400000); return d.toISOString().slice(0, 10); });
+  const [personId, setPersonId] = useState("");
+  const [personEmail, setPersonEmail] = useState("");
+  const [people, setPeople] = useState<Array<{ id: string; type: string; email: string }>>([]);
+  const [findings, setFindings] = useState("");
+  const [outcome, setOutcome] = useState("");
+  const [updatingOutcome, setUpdatingOutcome] = useState(false);
+
+  const canManage = ["lead", "manager"].includes(profile?.memberRole || "");
+  const selected = investigations.find(item => item.id === selectedId) || null;
+  const pendingCount = investigations.reduce((sum, item) => sum + item.responses.filter(response => response.status !== "submitted").length, 0);
+  const submittedCount = investigations.reduce((sum, item) => sum + item.responses.filter(response => response.status === "submitted").length, 0);
+
+  const authHeaders = async () => {
+    const user = firebaseAuth?.currentUser;
+    if (!user) throw new Error("Your OCS session has expired. Please sign in again.");
+    return { Authorization: "Bearer " + await user.getIdToken() };
+  };
+  const load = async () => {
+    setLoading(true);
+    try {
+      const headers = await authHeaders();
+      const [listResponse, directoryResponse] = await Promise.all([
+        fetch("/api/incident-investigations?action=list", { headers }),
+        fetch("/api/incident-investigations?action=directory", { headers }),
+      ]);
+      const listData = await listResponse.json();
+      const directoryData = await directoryResponse.json();
+      if (!listResponse.ok) throw new Error(listData.error || "Investigations could not be loaded.");
+      if (!directoryResponse.ok) throw new Error(directoryData.error || "The staff and driver directory could not be loaded.");
+      setInvestigations(listData.investigations || []);
+      setDirectory([...(directoryData.staff || []), ...(directoryData.drivers || [])]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Investigations could not be loaded.");
+    } finally { setLoading(false); }
+  };
+  useEffect(() => { if (canManage) void load(); }, [canManage]);
+
+  useEffect(() => {
+    if (!selected) { setFindings(""); setOutcome(""); return; }
+    setFindings(selected.findings || "");
+    setOutcome(selected.outcome || "");
+  }, [selectedId, investigations.length]);
+
+  const availablePeople = useMemo(() => directory.filter(person => !people.some(item => item.id === person.id && item.type === person.type)), [directory, people]);
+  const addPerson = () => {
+    const person = directory.find(item => item.id === personId);
+    if (!person) return toast.error("Choose a driver or member of staff first.");
+    setPeople(current => [...current, { id: person.id, type: person.type, email: personEmail.trim() || person.email || "" }]);
+    setPersonId(""); setPersonEmail("");
+  };
+  const removePerson = (id: string, type: string) => setPeople(current => current.filter(item => !(item.id === id && item.type === type)));
+
+  const createInvestigation = async () => {
+    if (title.trim().length < 4 || incidentText.trim().length < 10 || !people.length) return toast.error("Add a title, incident description and at least one person to invite.");
+    setSaving(true);
+    try {
+      const headers = await authHeaders();
+      const response = await fetch("/api/incident-investigations?action=create", {
+        method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ title, incidentDate, depot, incidentText, people, dueAt: new Date(dueDate + "T17:00:00").getTime() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The investigation could not be created.");
+      setInvestigations(current => [ { ...data.investigation, responses: data.invitations.map((invite: any) => ({ ...invite, status: "pending" })) }, ...current ]);
+      setSelectedId(data.investigation.id);
+      setShowCreate(false); setTitle(""); setIncidentText(""); setPeople([]); setDepot(""); setIncidentDate(today());
+      const sent = data.invitations.filter((item: any) => item.inviteStatus === "sent").length;
+      const manual = data.invitations.filter((item: any) => item.responseUrl).length;
+      toast.success("Investigation created. " + sent + " invitation(s) emailed." + (manual ? " " + manual + " link(s) need sharing manually." : ""));
+      await load();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "The investigation could not be created."); }
+    finally { setSaving(false); }
+  };
+
+  const saveFindings = async (close = false) => {
+    if (!selected) return;
+    setUpdatingOutcome(true);
+    try {
+      const headers = await authHeaders();
+      const response = await fetch("/api/incident-investigations?action=update", { method: "PATCH", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ investigationId: selected.id, findings, outcome, status: close ? "closed" : "under_review" }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "The investigation could not be updated.");
+      toast.success(close ? "Investigation signed off and closed." : "Investigation findings saved.");
+      await load();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "The investigation could not be updated."); }
+    finally { setUpdatingOutcome(false); }
+  };
+
+  if (!canManage) return <div className="mx-auto max-w-3xl rounded-2xl border bg-white p-8 text-center"><ShieldCheck className="mx-auto h-8 w-8 text-[#2B8E91]" /><h1 className="mt-3 text-xl font-semibold text-[#17384F]">Restricted management area</h1><p className="mt-2 text-sm text-[#71879A]">Incident investigations are confidential and only available to the operations lead and authorised managers.</p></div>;
+
+  return <div className="mx-auto max-w-[1450px] pb-12">
+    <header className="relative overflow-hidden rounded-2xl bg-[#102F46] px-5 py-6 text-white shadow-sm sm:px-7">
+      <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[28px] border-[#35C9C3]/10" />
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9DE8E5]">Confidential management workspace</p><h1 className="mt-2 text-2xl font-semibold sm:text-3xl">Incident investigations</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-[#C8DCE7]">Establish the facts, request individual accounts and record management findings and corrective actions.</p></div>
+        <Button onClick={() => setShowCreate(value => !value)} className="bg-[#35C9C3] text-[#102F46] hover:bg-[#9DE8E5]"><Plus className="mr-2 h-4 w-4" />New investigation</Button>
+      </div>
+    </header>
+    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      <div className="rounded-xl border border-[#DCE7EF] bg-white p-4"><p className="text-xs text-[#71879A]">Total investigations</p><p className="mt-1 text-2xl font-semibold text-[#17384F]">{investigations.length}</p></div>
+      <div className="rounded-xl border border-[#DCE7EF] bg-white p-4"><p className="text-xs text-[#71879A]">Awaiting responses</p><p className="mt-1 text-2xl font-semibold text-[#A86231]">{pendingCount}</p></div>
+      <div className="rounded-xl border border-[#DCE7EF] bg-white p-4"><p className="text-xs text-[#71879A]">Responses received</p><p className="mt-1 text-2xl font-semibold text-[#277F68]">{submittedCount}</p></div>
+    </div>
+
+    {showCreate ? <section className="mt-5 rounded-2xl border border-[#D6E4EA] bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#17384F]">Raise a confidential investigation</h2><p className="mt-1 text-xs text-[#71879A]">Only authorised managers can see this record. People invited will receive access to their own response page only.</p></div><button onClick={() => setShowCreate(false)} className="rounded-lg p-2 text-[#71879A] hover:bg-[#F1F5F7]" aria-label="Close"><X className="h-4 w-4" /></button></div>
+      <div className="mt-5 grid gap-4 md:grid-cols-2">
+        <label className="text-xs font-semibold text-[#526C80]">Incident title<input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Driver failed to attend scheduled shift" className="mt-1.5 h-10 w-full rounded-lg border border-[#C9D9E5] px-3 text-sm font-normal text-[#243B4A]" /></label>
+        <label className="text-xs font-semibold text-[#526C80]">Incident date<input type="date" value={incidentDate} onChange={e => setIncidentDate(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-[#C9D9E5] px-3 text-sm font-normal text-[#243B4A]" /></label>
+        <label className="text-xs font-semibold text-[#526C80]">Depot / location<input value={depot} onChange={e => setDepot(e.target.value)} placeholder="e.g. Cheltenham" className="mt-1.5 h-10 w-full rounded-lg border border-[#C9D9E5] px-3 text-sm font-normal text-[#243B4A]" /></label>
+        <label className="text-xs font-semibold text-[#526C80]">Response deadline<input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-[#C9D9E5] px-3 text-sm font-normal text-[#243B4A]" /></label>
+        <label className="text-xs font-semibold text-[#526C80] md:col-span-2">Initial incident description<textarea value={incidentText} onChange={e => setIncidentText(e.target.value)} rows={4} placeholder="Describe what happened. Stick to what is currently known, you can add findings later." className="mt-1.5 w-full rounded-lg border border-[#C9D9E5] p-3 text-sm font-normal text-[#243B4A]" /></label>
+      </div>
+      <div className="mt-5 rounded-xl bg-[#F5F8FA] p-4">
+        <h3 className="text-sm font-semibold text-[#29485E]">People asked to respond</h3><p className="mt-1 text-xs text-[#71879A]">Select from the existing staff and driver directory. Driver email addresses can be entered here if they are not already recorded.</p>
+        <div className="mt-3 grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <select value={personId} onChange={e => { setPersonId(e.target.value); const found = directory.find(item => item.id === e.target.value); setPersonEmail(found?.email || ""); }} className="h-10 rounded-lg border border-[#C9D9E5] bg-white px-3 text-sm"><option value="">Choose driver or colleague…</option>{availablePeople.map(item => <option key={item.type + item.id} value={item.id}>{item.name} ({item.type === "driver" ? "Driver" : "Staff"})</option>)}</select>
+          <input type="email" value={personEmail} onChange={e => setPersonEmail(e.target.value)} placeholder="Email address for secure link" className="h-10 rounded-lg border border-[#C9D9E5] bg-white px-3 text-sm" />
+          <Button type="button" variant="outline" onClick={addPerson} disabled={!personId}><Plus className="mr-1 h-4 w-4" />Add person</Button>
+        </div>
+        {people.length ? <div className="mt-3 flex flex-wrap gap-2">{people.map(person => { const item = directory.find(row => row.id === person.id && row.type === person.type); return <div key={person.type + person.id} className="flex items-center gap-2 rounded-lg border border-[#DCE7EF] bg-white px-3 py-2 text-xs"><span className="font-semibold text-[#29485E]">{item?.name || "Selected person"}</span><span className="text-[#8294A2]">{person.email || "Email required"}</span><button onClick={() => removePerson(person.id, person.type)} aria-label="Remove person" className="text-[#9A6253]"><X className="h-3.5 w-3.5" /></button></div>; })}</div> : <p className="mt-3 text-xs text-[#8294A2]">No one added yet.</p>}
+      </div>
+      <div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button><Button onClick={() => void createInvestigation()} disabled={saving} className="bg-[#167B83] hover:bg-[#12656C]"><Send className="mr-2 h-4 w-4" />{saving ? "Creating…" : "Create and send invitations"}</Button></div>
+    </section> : null}
+
+    <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.65fr)]">
+      <section className="rounded-2xl border border-[#DCE7EF] bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between"><div><h2 className="font-semibold text-[#17384F]">Investigation register</h2><p className="mt-1 text-xs text-[#71879A]">Visible only to authorised management</p></div><Button variant="ghost" size="icon" onClick={() => void load()} aria-label="Refresh"><RefreshCw className="h-4 w-4" /></Button></div>
+        {loading ? <p className="py-8 text-center text-sm text-[#8294A2]">Loading confidential records…</p> : investigations.length ? <div className="space-y-2">{investigations.map(item => <button key={item.id} onClick={() => setSelectedId(item.id)} className={`w-full rounded-xl border p-3 text-left transition-colors ${selectedId === item.id ? "border-[#2B8E91] bg-[#F0F8F7]" : "border-[#E6EDF1] hover:bg-[#F8FAFB]"}`}><div className="flex items-start justify-between gap-2"><span className="text-sm font-semibold text-[#29485E]">{item.title}</span><Badge className={item.status === "closed" ? "bg-[#E8F4ED] text-[#39745D]" : "bg-[#FFF3E8] text-[#A86231]"}>{item.status === "closed" ? "Closed" : item.status === "under_review" ? "Review" : "Open"}</Badge></div><p className="mt-1 text-[11px] text-[#8294A2]">{dateLabel(item.incidentDate)}{item.depot ? " · " + item.depot : ""}</p><div className="mt-2 flex items-center justify-between text-[11px] text-[#71879A]"><span>{item.responses.filter(response => response.status === "submitted").length}/{item.responses.length} responses</span><span>{dateLabel(item.createdAt)}</span></div></button>)}</div> : <div className="py-10 text-center"><ClipboardList className="mx-auto h-8 w-8 text-[#A5B4BE]" /><p className="mt-2 text-sm font-medium text-[#526C80]">No investigations yet</p><p className="mt-1 text-xs text-[#8294A2]">Create the first record when an incident needs reviewing.</p></div>}
+      </section>
+
+      <section className="min-w-0 rounded-2xl border border-[#DCE7EF] bg-white p-4 shadow-sm sm:p-5">
+        {selected ? <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#2B8E91]">Confidential investigation</p><h2 className="mt-1 text-xl font-semibold text-[#17384F]">{selected.title}</h2><p className="mt-1 text-xs text-[#71879A]">{dateLabel(selected.incidentDate)}{selected.depot ? " · " + selected.depot : ""} · Created by {selected.createdByName}</p></div><Badge className="w-fit bg-[#EAF2F5] text-[#47677C]">{selected.status.replace("_", " ")}</Badge></div>
+          <div className="mt-4 rounded-xl bg-[#F5F8FA] p-4"><h3 className="text-xs font-bold uppercase tracking-wide text-[#71879A]">Original incident description</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#29485E]">{selected.incidentText}</p></div>
+          <div className="mt-5"><div className="flex items-center justify-between"><h3 className="font-semibold text-[#17384F]">Individual responses</h3><span className="text-xs text-[#71879A]">{selected.responses.length} invited</span></div><div className="mt-3 space-y-3">{selected.responses.map(response => <div key={response.id} className="rounded-xl border border-[#E2EAF0] p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-semibold text-[#29485E]">{response.personName}</p><p className="mt-0.5 text-[11px] text-[#8294A2]">{response.personType === "driver" ? "Driver" : "Member of staff"} · {response.recipientEmail || "No email recorded"}</p></div><Badge className={response.status === "submitted" ? "bg-[#E8F4ED] text-[#39745D]" : "bg-[#FFF3E8] text-[#A86231]"}>{response.status === "submitted" ? "Response received" : "Awaiting response"}</Badge></div>
+            {response.status === "submitted" ? <div className="mt-3 space-y-3 border-t border-[#E8EEF2] pt-3"><div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8294A2]">Their account</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#29485E]">{response.statement}</p></div>{response.actionsTaken ? <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8294A2]">Actions taken</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#526C80]">{response.actionsTaken}</p></div> : null}{response.awareness ? <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8294A2]">Procedure awareness</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#526C80]">{response.awareness}</p></div> : null}{response.barriers ? <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8294A2]">Barriers or contributing factors</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#526C80]">{response.barriers}</p></div> : null}{response.additionalComments ? <div><p className="text-[10px] font-bold uppercase tracking-wide text-[#8294A2]">Additional comments</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#526C80]">{response.additionalComments}</p></div> : null}<p className="text-[10px] text-[#8294A2]">Submitted {timeLabel(response.submittedAt)}</p></div> : <p className="mt-2 text-xs text-[#8294A2]">Due {timeLabel(response.dueAt)}. A reminder can be sent by creating a replacement invitation if required.</p>}
+            {response.inviteStatus !== "sent" && (response as any).responseUrl ? <button onClick={() => { void navigator.clipboard.writeText((response as any).responseUrl).then(() => toast.success("Private response link copied.")); }} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#167B83]"><Copy className="h-3 w-3" />Copy private response link</button> : null}
+          </div>)}</div></div>
+          <div className="mt-6 border-t border-[#E6EDF1] pt-5"><h3 className="font-semibold text-[#17384F]">Management findings and outcome</h3><p className="mt-1 text-xs text-[#71879A]">Record verified facts, root cause, contributing factors and management decisions after considering all responses.</p><label className="mt-4 block text-xs font-semibold text-[#526C80]">Investigation findings<textarea rows={4} value={findings} onChange={e => setFindings(e.target.value)} placeholder="What has the investigation established? Separate confirmed facts from matters that remain unclear." className="mt-1.5 w-full rounded-lg border border-[#C9D9E5] p-3 text-sm font-normal text-[#243B4A]" /></label><label className="mt-3 block text-xs font-semibold text-[#526C80]">Final outcome and actions<textarea rows={3} value={outcome} onChange={e => setOutcome(e.target.value)} placeholder="Record the decision, corrective actions, action owners and review dates." className="mt-1.5 w-full rounded-lg border border-[#C9D9E5] p-3 text-sm font-normal text-[#243B4A]" /></label><div className="mt-4 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => void saveFindings(false)} disabled={updatingOutcome}>Save findings</Button><Button onClick={() => { if (window.confirm("Close this investigation? Check that all responses and actions have been considered.")) void saveFindings(true); }} disabled={updatingOutcome || selected.status === "closed"} className="bg-[#167B83] hover:bg-[#12656C]"><CheckCircle2 className="mr-2 h-4 w-4" />Sign off and close</Button></div></div>
+        </> : <div className="flex min-h-[360px] flex-col items-center justify-center text-center"><FileText className="h-9 w-9 text-[#A5B4BE]" /><h3 className="mt-3 font-semibold text-[#526C80]">Select an investigation</h3><p className="mt-1 max-w-sm text-xs leading-5 text-[#8294A2]">Choose a record from the register to review statements, monitor outstanding responses and record the final management outcome.</p></div>}
+      </section>
+    </div>
+    <p className="mt-5 flex items-start gap-2 text-[11px] leading-5 text-[#8294A2]"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />Confidentiality is enforced by the server. Investigation records and statements are not read directly by ordinary OCS users or exposed through shared workspace feeds.</p>
+  </div>;
+}
