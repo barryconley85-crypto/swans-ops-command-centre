@@ -21,7 +21,7 @@ export default function PublicIncidentResponse({ token }: { token: string }) {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/incident-investigations?token=" + encodeURIComponent(token))
+    fetch("/api/driver-sign-on?scope=incident-investigations&token=" + encodeURIComponent(token))
       .then(async response => { const body = await response.json(); if (!response.ok) throw new Error(body.error || "This response link is unavailable."); return body; })
       .then(body => { if (active) { setData(body); setComplete(Boolean(body.submitted)); } })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "This response link is unavailable."); })
@@ -33,7 +33,7 @@ export default function PublicIncidentResponse({ token }: { token: string }) {
     if (!confirmed || statement.trim().length < 20) return;
     setSaving(true); setError("");
     try {
-      const response = await fetch("/api/incident-investigations?token=" + encodeURIComponent(token), {
+      const response = await fetch("/api/driver-sign-on?scope=incident-investigations&token=" + encodeURIComponent(token), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ statement, actionsTaken, awareness, barriers, additionalComments }),
       });
