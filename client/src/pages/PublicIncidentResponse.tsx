@@ -6,7 +6,6 @@ type PageData = { submitted?: boolean; personName?: string; submittedAt?: number
 const formatDate = (value?: string | number) => value ? new Date(typeof value === "number" ? value : value + "T12:00:00").toLocaleDateString("en-GB", { dateStyle: "long" }) : "";
 
 export default function PublicIncidentResponse({ token }: { token: string }) {
-  const [, setLocation] = useLocation();
   const [data, setData] = useState<PageData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
