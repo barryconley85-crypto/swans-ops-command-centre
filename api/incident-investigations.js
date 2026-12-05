@@ -137,7 +137,7 @@ async function managementHandler(req, res, token, manager) {
       await createDoc(token, "ops_incident_responses", responseId, responseRecord);
       const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
       await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
-      invitations.push({ id: responseId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : APP_URL + "/investigation-response/" + tokenValue });
+      invitations.push({ id: responseId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : appUrl + "/investigation-response/" + tokenValue });
     }
     if (!invitations.length) {
       await updateDoc(token, "ops_incident_investigations", investigationId, { status: "draft", updatedAt: Date.now() });
@@ -194,7 +194,7 @@ export default async function handler(req, res) {
     const tokenValue = safeText(req.query.token, 256);
     if (tokenValue) return publicResponseHandler(req, res, token, tokenValue);
     let manager;
-    try { manager = await managerFromRequest(req, token); } catch { return json(res, 401, { error: "Please sign in again with an authorised management account." }); }
+    try { manager = await managerFromRequest(req, token); } catch { return json(res, 401, { error: "Please sign in again with the OCS lead account." }); }
     if (!manager) return json(res, 403, { error: "Only the operations lead can access incident investigations." });
     return managementHandler(req, res, token, manager);
   } catch (error) {
