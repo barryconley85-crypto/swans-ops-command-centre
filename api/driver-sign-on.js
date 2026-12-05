@@ -1,3 +1,4 @@
+import { handleIncidentInvestigations } from "../server/incident-investigations.js";
 import { SignJWT, importPKCS8, createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -179,6 +180,7 @@ async function submitFamiliarisation(req, res, body) {
 }
 
 export default async function handler(req,res) {
+ if (req.query?.scope === "incident-investigations" || req.query?.token) return handleIncidentInvestigations(req,res);
  if(req.method!=="POST") return res.status(405).json({error:"Method not allowed"});
  const body=typeof req.body==="string"?JSON.parse(req.body):req.body||{};
  if (body.action === "list-familiarisation-drivers") return listFamiliarisationDrivers(res);
