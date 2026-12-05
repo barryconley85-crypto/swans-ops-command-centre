@@ -3,7 +3,6 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 
 const PROJECT_ID = "swans-ops-command-centre";
 const FIRESTORE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
-const APP_URL = (process.env.APP_BASE_URL || "https://swans-ops-command-centre-barry-s-projects22.vercel.app").replace(/\/$/, "");
 const secureTokenKeys = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const encode = value => {
   if (value === null || value === undefined) return { nullValue: null };
@@ -74,7 +73,7 @@ async function managerFromRequest(req, token) {
   const uid = verified.payload.sub;
   if (typeof uid !== "string" || !uid) return null;
   const member = await readDoc(token, "ops_members/" + encodeURIComponent(uid));
-  if (!member || member.status !== "active" || !["lead", "manager"].includes(member.memberRole)) return null;
+  if (!member || member.status !== "active" || member.memberRole !== "lead" || String(verified.payload.email || "").toLowerCase() !== "bc@swanstravel.com") return null;
   return { ...member, uid, email: verified.payload.email || member.email || "" };
 }
 const tokenHash = token => createHash("sha256").update(token).digest("hex");
@@ -123,6 +122,7 @@ async function managementHandler(req, res, token, manager) {
     const investigation = { title, incidentText, incidentDate, depot, status: "awaiting_responses", createdAt: now, updatedAt: now, createdByUid: manager.uid, createdByName: manager.displayName || "Operations lead", createdByEmail: manager.email || "", findings: "", outcome: "", closedAt: null };
     await createDoc(token, "ops_incident_investigations", investigationId, investigation);
     const invitations = [];
+    const appUrl = ("https://" + (req.headers["x-forwarded-host"] || req.headers.host || "swans-ops-command-centre.vercel.app")).replace(/\/$/, "");
     for (const person of people) {
       const type = person.type === "driver" ? "driver" : "staff";
       const source = type === "driver" ? drivers.find(item => item.id === person.id) : members.find(item => String(item.id) === String(person.id));
@@ -135,7 +135,7 @@ async function managementHandler(req, res, token, manager) {
       const responseRecord = { investigationId, personType: type, personId: String(person.id), personName: name, recipientEmail: validEmail(email) ? email.trim().toLowerCase() : "", status: "pending", tokenHash: tokenHash(tokenValue), createdAt: now, dueAt, inviteStatus: "queued", inviteError: "", submittedAt: null, statement: "", actionsTaken: "", awareness: "", barriers: "", additionalComments: "" };
       // Persist the hashed token before sending the email so a fast click can never race the write.
       await createDoc(token, "ops_incident_responses", responseId, responseRecord);
-      const invite = validEmail(email) ? await sendInvite(email, name, APP_URL + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
+      const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
       await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
       invitations.push({ id: responseId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : APP_URL + "/investigation-response/" + tokenValue });
     }
@@ -195,7 +195,7 @@ export default async function handler(req, res) {
     if (tokenValue) return publicResponseHandler(req, res, token, tokenValue);
     let manager;
     try { manager = await managerFromRequest(req, token); } catch { return json(res, 401, { error: "Please sign in again with an authorised management account." }); }
-    if (!manager) return json(res, 403, { error: "Only the operations lead and authorised managers can access incident investigations." });
+    if (!manager) return json(res, 403, { error: "Only the operations lead can access incident investigations." });
     return managementHandler(req, res, token, manager);
   } catch (error) {
     return json(res, 503, { error: error instanceof Error ? error.message : "Incident investigations are temporarily unavailable." });
