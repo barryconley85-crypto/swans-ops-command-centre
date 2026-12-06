@@ -177,6 +177,42 @@ async function managementHandler(req, res, token, manager) {
     }
     return json(res, 201, { investigation: { id: investigationId, ...investigation }, invitations });
   }
+  if (req.method === "POST" && action === "add-branch") {
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+    const investigationId = safeText(body.investigationId, 128);
+    const branchTitle = safeText(body.branchTitle, 180);
+    const people = Array.isArray(body.people) ? body.people.slice(0, 20) : [];
+    if (!investigationId || branchTitle.length < 3 || !people.length) return json(res, 400, { error: "Choose a branch title and at least one person." });
+    const parent = await readDoc(token, "ops_incident_investigations/" + encodeURIComponent(investigationId));
+    if (!parent) return json(res, 404, { error: "The parent investigation could not be found." });
+    if (parent.status === "closed") return json(res, 409, { error: "This investigation is closed. Reopen it before adding another branch." });
+    const [members, drivers, savedEmails] = await Promise.all([listDocs(token, "ops_members"), listDocs(token, "ops_drivers"), listDocs(token, "ops_driver_contact_emails")]);
+    const privateEmailByDriverId = new Map(savedEmails.map(item => [item.driverId || item.id, item.email || ""]));
+    const branchId = randomUUID();
+    const now = Date.now();
+    const branch = { id: branchId, title: branchTitle, createdAt: now, createdByUid: manager.uid, createdByName: manager.displayName || "Operations lead" };
+    const existingBranches = Array.isArray(parent.branches) ? parent.branches : [];
+    const invitations = [];
+    for (const person of people) {
+      const type = person.type === "driver" ? "driver" : "staff";
+      const source = type === "driver" ? drivers.find(item => item.id === person.id) : members.find(item => String(item.id) === String(person.id));
+      if (!source || source.status === "inactive" || source.active === false) continue;
+      const name = source.displayName || source.name || "Colleague";
+      const email = safeText(person.email || source.email || (type === "driver" ? privateEmailByDriverId.get(source.id) : ""), 320);
+      const tokenValue = randomBytes(32).toString("base64url");
+      const responseId = randomUUID();
+      const dueAt = typeof body.dueAt === "number" ? body.dueAt : now + 3 * 24 * 60 * 60 * 1000;
+      const responseRecord = { investigationId, branchId, personType: type, personId: String(person.id), personName: name, recipientEmail: validEmail(email) ? email.trim().toLowerCase() : "", status: "pending", tokenHash: tokenHash(tokenValue), createdAt: now, dueAt, inviteStatus: "queued", inviteError: "", submittedAt: null, statement: "", actionsTaken: "", awareness: "", barriers: "", additionalComments: "" };
+      await createDoc(token, "ops_incident_responses", responseId, responseRecord);
+      const appUrl = ("https://" + (req.headers["x-forwarded-host"] || req.headers.host || "swans-ops-command-centre.vercel.app")).replace(/\/$/, "");
+      const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, parent.title, dueAt) : { status: "missing_email" };
+      await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
+      invitations.push({ id: responseId, branchId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : appUrl + "/investigation-response/" + tokenValue });
+    }
+    if (!invitations.length) return json(res, 400, { error: "The selected person could not be matched to an active staff or driver record." });
+    await updateDoc(token, "ops_incident_investigations", investigationId, { branches: [...existingBranches, branch], updatedAt: now });
+    return json(res, 201, { branch, invitations });
+  }
   if (req.method === "PATCH" && action === "update") {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
     if (typeof body.investigationId !== "string") return json(res, 400, { error: "Select an investigation." });
