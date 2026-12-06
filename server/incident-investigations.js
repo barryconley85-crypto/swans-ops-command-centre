@@ -145,13 +145,16 @@ async function managementHandler(req, res, token, manager) {
     const incidentText = safeText(body.incidentText, 8000);
     const incidentDate = safeText(body.incidentDate, 10);
     const depot = safeText(body.depot, 80);
+    const incidentCategory = ["attendance","accident","vehicle","conduct","customer","safety","operational"].includes(body.incidentCategory) ? body.incidentCategory : "operational";
+    const questionSets = body.questionSets && typeof body.questionSets === "object" ? body.questionSets : {};
+    const cleanQuestions = type => (Array.isArray(questionSets[type]) ? questionSets[type] : []).slice(0, 12).map(item => ({ id: safeText(item?.id, 80), text: safeText(item?.text, 500) })).filter(item => item.id && item.text);
     const people = Array.isArray(body.people) ? body.people.slice(0, 20) : [];
     if (title.length < 4 || incidentText.length < 10 || !/^\d{4}-\d{2}-\d{2}$/.test(incidentDate) || !people.length) return json(res, 400, { error: "Enter an incident title, date, description and at least one person to invite." });
     const [members, drivers, savedEmails] = await Promise.all([listDocs(token, "ops_members"), listDocs(token, "ops_drivers"), listDocs(token, "ops_driver_contact_emails")]);
     const privateEmailByDriverId = new Map(savedEmails.map(item => [item.driverId || item.id, item.email || ""]));
     const investigationId = randomUUID();
     const now = Date.now();
-    const investigation = { title, incidentText, incidentDate, depot, status: "awaiting_responses", createdAt: now, updatedAt: now, createdByUid: manager.uid, createdByName: manager.displayName || "Operations lead", createdByEmail: manager.email || "", findings: "", outcome: "", closedAt: null };
+    const investigation = { title, incidentText, incidentDate, depot, incidentCategory, status: "awaiting_responses", createdAt: now, updatedAt: now, createdByUid: manager.uid, createdByName: manager.displayName || "Operations lead", createdByEmail: manager.email || "", findings: "", outcome: "", closedAt: null };
     await createDoc(token, "ops_incident_investigations", investigationId, investigation);
     const invitations = [];
     const appUrl = ("https://" + (req.headers["x-forwarded-host"] || req.headers.host || "swans-ops-command-centre.vercel.app")).replace(/\/$/, "");
@@ -164,7 +167,7 @@ async function managementHandler(req, res, token, manager) {
       const tokenValue = randomBytes(32).toString("base64url");
       const responseId = randomUUID();
       const dueAt = typeof body.dueAt === "number" ? body.dueAt : now + 3 * 24 * 60 * 60 * 1000;
-      const responseRecord = { investigationId, personType: type, personId: String(person.id), personName: name, recipientEmail: validEmail(email) ? email.trim().toLowerCase() : "", status: "pending", tokenHash: tokenHash(tokenValue), createdAt: now, dueAt, inviteStatus: "queued", inviteError: "", submittedAt: null, statement: "", actionsTaken: "", awareness: "", barriers: "", additionalComments: "" };
+      const responseRecord = { investigationId, questions: cleanQuestions(type), personType: type, personId: String(person.id), personName: name, recipientEmail: validEmail(email) ? email.trim().toLowerCase() : "", status: "pending", tokenHash: tokenHash(tokenValue), createdAt: now, dueAt, inviteStatus: "queued", inviteError: "", submittedAt: null, statement: "", actionsTaken: "", awareness: "", barriers: "", additionalComments: "" };
       // Persist the hashed token before sending the email so a fast click can never race the write.
       await createDoc(token, "ops_incident_responses", responseId, responseRecord);
       const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
@@ -237,7 +240,7 @@ async function publicResponseHandler(req, res, token, tokenValue) {
   if (!investigation) return json(res, 404, { error: "This investigation is no longer available." });
   if (req.method === "GET") {
     if (record.status === "submitted") return json(res, 200, { submitted: true, personName: record.personName, submittedAt: record.submittedAt });
-    return json(res, 200, { submitted: false, personName: record.personName, personType: record.personType, branchId: record.branchId || "", branchTitle: (investigation.branches || []).find(item => item.id === record.branchId)?.title || "", title: investigation.title, incidentDate: investigation.incidentDate, incidentText: investigation.incidentText });
+    return json(res, 200, { submitted: false, personName: record.personName, personType: record.personType, branchId: record.branchId || "", branchTitle: (investigation.branches || []).find(item => item.id === record.branchId)?.title || "", title: investigation.title, incidentDate: investigation.incidentDate, incidentText: investigation.incidentText, questions: Array.isArray(record.questions) ? record.questions : [] });
   }
   if (req.method === "POST") {
     if (record.status === "submitted") return json(res, 409, { error: "Your response has already been submitted. Please contact the investigating manager if you need to add anything." });
@@ -247,7 +250,7 @@ async function publicResponseHandler(req, res, token, tokenValue) {
     const awareness = safeText(body.awareness, 2000);
     const barriers = safeText(body.barriers, 5000);
     const additionalComments = safeText(body.additionalComments, 5000);
-    const processAnswers = body.processAnswers && typeof body.processAnswers === "object" && !Array.isArray(body.processAnswers) ? Object.fromEntries(Object.entries(body.processAnswers).slice(0, 20).map(([key, value]) => [safeText(key, 80), safeText(value, 2000)])) : {};
+    const processAnswers = body.processAnswers && typeof body.processAnswers === "object" && !Array.isArray(body.processAnswers) ? Object.fromEntries(Object.entries(body.processAnswers).slice(0, 40).map(([key, value]) => [safeText(key, 80), safeText(value, 2000)])) : {};
     if (statement.length < 20) return json(res, 400, { error: "Please provide a little more detail in your account of what happened." });
     await updateDoc(token, "ops_incident_responses", record.id, { statement, actionsTaken, awareness, barriers, additionalComments, processAnswers, status: "submitted", submittedAt: Date.now(), updatedAt: Date.now() });
     return json(res, 200, { ok: true, submittedAt: Date.now() });
