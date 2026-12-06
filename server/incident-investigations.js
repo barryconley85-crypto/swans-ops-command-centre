@@ -169,7 +169,7 @@ async function managementHandler(req, res, token, manager) {
       await createDoc(token, "ops_incident_responses", responseId, responseRecord);
       const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, title, dueAt) : { status: "missing_email" };
       await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
-      invitations.push({ id: responseId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : appUrl + "/investigation-response/" + tokenValue });
+      invitations.push({ id: responseId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: appUrl + "/investigation-response/" + tokenValue });
     }
     if (!invitations.length) {
       await updateDoc(token, "ops_incident_investigations", investigationId, { status: "draft", updatedAt: Date.now() });
@@ -207,7 +207,7 @@ async function managementHandler(req, res, token, manager) {
       const appUrl = ("https://" + (req.headers["x-forwarded-host"] || req.headers.host || "swans-ops-command-centre.vercel.app")).replace(/\/$/, "");
       const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, parent.title, dueAt) : { status: "missing_email" };
       await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
-      invitations.push({ id: responseId, branchId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : appUrl + "/investigation-response/" + tokenValue });
+      invitations.push({ id: responseId, branchId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: appUrl + "/investigation-response/" + tokenValue });
     }
     if (!invitations.length) return json(res, 400, { error: "The selected person could not be matched to an active staff or driver record." });
     await updateDoc(token, "ops_incident_investigations", investigationId, { branches: [...existingBranches, branch], updatedAt: now });
@@ -237,7 +237,7 @@ async function publicResponseHandler(req, res, token, tokenValue) {
   if (!investigation) return json(res, 404, { error: "This investigation is no longer available." });
   if (req.method === "GET") {
     if (record.status === "submitted") return json(res, 200, { submitted: true, personName: record.personName, submittedAt: record.submittedAt });
-    return json(res, 200, { submitted: false, personName: record.personName, title: investigation.title, incidentDate: investigation.incidentDate, incidentText: investigation.incidentText });
+    return json(res, 200, { submitted: false, personName: record.personName, personType: record.personType, branchId: record.branchId || "", branchTitle: (investigation.branches || []).find(item => item.id === record.branchId)?.title || "", title: investigation.title, incidentDate: investigation.incidentDate, incidentText: investigation.incidentText });
   }
   if (req.method === "POST") {
     if (record.status === "submitted") return json(res, 409, { error: "Your response has already been submitted. Please contact the investigating manager if you need to add anything." });
@@ -247,8 +247,9 @@ async function publicResponseHandler(req, res, token, tokenValue) {
     const awareness = safeText(body.awareness, 2000);
     const barriers = safeText(body.barriers, 5000);
     const additionalComments = safeText(body.additionalComments, 5000);
+    const processAnswers = body.processAnswers && typeof body.processAnswers === "object" && !Array.isArray(body.processAnswers) ? Object.fromEntries(Object.entries(body.processAnswers).slice(0, 20).map(([key, value]) => [safeText(key, 80), safeText(value, 2000)])) : {};
     if (statement.length < 20) return json(res, 400, { error: "Please provide a little more detail in your account of what happened." });
-    await updateDoc(token, "ops_incident_responses", record.id, { statement, actionsTaken, awareness, barriers, additionalComments, status: "submitted", submittedAt: Date.now(), updatedAt: Date.now() });
+    await updateDoc(token, "ops_incident_responses", record.id, { statement, actionsTaken, awareness, barriers, additionalComments, processAnswers, status: "submitted", submittedAt: Date.now(), updatedAt: Date.now() });
     return json(res, 200, { ok: true, submittedAt: Date.now() });
   }
   return json(res, 405, { error: "Method not allowed." });
