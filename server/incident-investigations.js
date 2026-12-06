@@ -207,7 +207,7 @@ async function managementHandler(req, res, token, manager) {
       const appUrl = ("https://" + (req.headers["x-forwarded-host"] || req.headers.host || "swans-ops-command-centre.vercel.app")).replace(/\/$/, "");
       const invite = validEmail(email) ? await sendInvite(email, name, appUrl + "/investigation-response/" + tokenValue, parent.title, dueAt) : { status: "missing_email" };
       await updateDoc(token, "ops_incident_responses", responseId, { inviteStatus: invite.status, inviteError: invite.error || "" });
-      invitations.push({ id: responseId, branchId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: invite.status === "sent" ? "" : appUrl + "/investigation-response/" + tokenValue });
+      invitations.push({ id: responseId, branchId, personName: name, personType: type, recipientEmail: responseRecord.recipientEmail, inviteStatus: invite.status, inviteError: invite.error || "", responseUrl: appUrl + "/investigation-response/" + tokenValue });
     }
     if (!invitations.length) return json(res, 400, { error: "The selected person could not be matched to an active staff or driver record." });
     await updateDoc(token, "ops_incident_investigations", investigationId, { branches: [...existingBranches, branch], updatedAt: now });
