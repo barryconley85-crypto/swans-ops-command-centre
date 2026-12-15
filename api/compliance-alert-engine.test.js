@@ -33,18 +33,19 @@ describe("compliance early warning evaluation", () => {
   });
 
 
-  it("uses 40, 20, 10 day and daily 7-day-or-less stages for CPC and driving licence", () => {
+  it("alerts on 90, 60, 30 and 14-day expiry windows, then daily within seven days, for every applicable document", () => {
     const driver = { _docId: "d1", name: "Expiry Driver" };
     const dateFor = days => new Date(Date.parse("2026-11-07T00:00:00.000Z") + days * 86400000).toISOString().slice(0, 10);
-    for (const days of [40, 20, 10, 7, 6, 1, 0, -1]) {
-      const record = { driverId: "d1", driverName: "Expiry Driver", licenceValidTo: dateFor(days), cpcExpiry: dateFor(days) };
-      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => ["licenceValidTo", "cpcExpiry"].includes(issue.field));
-      expect(issues).toHaveLength(2);
+    const fields = ["licenceValidTo", "consentExpiry", "cpcExpiry", "tachoCardExpiry", "trainingExpiry"];
+    for (const days of [90, 61, 60, 31, 30, 15, 14, 8, 7, 6, 1, 0, -1]) {
+      const record = { driverId: "d1", driverName: "Expiry Driver", ...Object.fromEntries(fields.map(field => [field, dateFor(days)])) };
+      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => fields.includes(issue.field));
+      expect(issues).toHaveLength(fields.length);
       expect(issues.every(issue => issue.daysRemaining === days)).toBe(true);
     }
-    for (const days of [39, 21, 19, 11, 9, 8]) {
-      const record = { driverId: "d1", driverName: "Expiry Driver", licenceValidTo: dateFor(days), cpcExpiry: dateFor(days) };
-      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => ["licenceValidTo", "cpcExpiry"].includes(issue.field));
+    for (const days of [91, 89, 62, 59, 32, 29, 16, 13, 9, 8]) {
+      const record = { driverId: "d1", driverName: "Expiry Driver", ...Object.fromEntries(fields.map(field => [field, dateFor(days)])) };
+      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => fields.includes(issue.field));
       expect(issues).toHaveLength(0);
     }
   });
