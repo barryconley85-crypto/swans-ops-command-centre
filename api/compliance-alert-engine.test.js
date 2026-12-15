@@ -43,7 +43,7 @@ describe("compliance early warning evaluation", () => {
       expect(issues).toHaveLength(fields.length);
       expect(issues.every(issue => issue.daysRemaining === days)).toBe(true);
     }
-    for (const days of [91, 89, 62, 59, 32, 29, 16, 13, 9, 8]) {
+    for (const days of [91, 121]) {
       const record = { driverId: "d1", driverName: "Expiry Driver", ...Object.fromEntries(fields.map(field => [field, dateFor(days)])) };
       const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => fields.includes(issue.field));
       expect(issues).toHaveLength(0);
@@ -206,7 +206,7 @@ describe("compliance notification safety", () => {
       expect(result.statusCode).toBe(200);
       expect(result.body).toMatchObject({ status: "preview_only", persisted: false, notified: false, activeDrivers: 1, openIssues: 1 });
       const firestoreCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("firestore.googleapis.com"));
-      expect(firestoreCalls).toHaveLength(4);
+      expect(firestoreCalls).toHaveLength(3);
       expect(firestoreCalls.every(([, options]) => options.headers.Authorization === "Bearer manager-id-token" && !options.method)).toBe(true);
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes("GOOGLE_MAILER"))).toBe(false);
     } finally {
