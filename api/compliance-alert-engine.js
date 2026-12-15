@@ -21,7 +21,7 @@ function expiryMilestone(days) {
 
 function expirySeverity(days) {
   if (days <= 7) return "critical";
-  if (days <= 10) return "high";
+  if (days <= 14) return "high";
   return "warning";
 }
 
