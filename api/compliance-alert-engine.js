@@ -12,15 +12,16 @@ const DAY = 24 * 60 * 60 * 1000;
 function expiryMilestone(days) {
   if (days < 0) return `daily-overdue-${Math.abs(days)}`;
   if (days <= 7) return `daily-${days}`;
-  if (days === 10) return "10-day";
-  if (days === 20) return "20-day";
-  if (days === 40) return "40-day";
+  if (days <= 14) return "14-day";
+  if (days <= 30) return "30-day";
+  if (days <= 60) return "60-day";
+  if (days <= 90) return "90-day";
   return null;
 }
 
 function expirySeverity(days) {
   if (days <= 7) return "critical";
-  if (days <= 10) return "high";
+  if (days <= 14) return "high";
   return "warning";
 }
 
@@ -94,14 +95,13 @@ export function evaluateCompliance(records = [], drivers = [], now = new Date())
       const days = daysUntilDate(value, today);
       const missing = !value;
       if (missing && !alertWhenMissing) continue;
-      const stagedExpiry = ["licenceValidTo", "cpcExpiry"].includes(field) && !missing && days !== null ? expiryMilestone(days) : null;
-      const ordinaryExpiry = !["licenceValidTo", "cpcExpiry"].includes(field) && days !== null && days <= 30;
-      if (missing || stagedExpiry || ordinaryExpiry) {
+      const stagedExpiry = !missing && days !== null ? expiryMilestone(days) : null;
+      if (missing || stagedExpiry) {
         const state = missing ? "missing" : days < 0 ? "expired" : "due";
-        const stage = stagedExpiry || (ordinaryExpiry ? "standard" : "missing");
+        const stage = stagedExpiry || "missing";
         addIssue(issues, {
           key: `driver:${id}:date:${field}:${stage}`, driverId: id, driverName: name,
-          category: missing ? "data-quality" : "document-expiry", field, severity: missing ? "high" : stagedExpiry ? expirySeverity(days) : severityForDays(days, baseSeverity),
+          category: missing ? "data-quality" : "document-expiry", field, severity: missing ? "high" : expirySeverity(days),
           title: missing ? `${label} date not recorded` : days < 0 ? `${label} expired` : `${label} due in ${days} days`,
           detail: missing ? `No ${label.toLowerCase()} expiry date is recorded. Confirm whether this document applies and update the record if required.` : `${label} expiry date: ${value}. Notification stage: ${stage}.`,
           action: missing ? `Confirm whether a ${label.toLowerCase()} record is required and update it if needed. Do not infer driving eligibility from this alert.` : `Verify the ${label.toLowerCase()} status and update the driver record.`,

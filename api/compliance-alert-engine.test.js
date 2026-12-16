@@ -33,18 +33,19 @@ describe("compliance early warning evaluation", () => {
   });
 
 
-  it("uses 40, 20, 10 day and daily 7-day-or-less stages for CPC and driving licence", () => {
+  it("alerts on 90, 60, 30 and 14-day expiry windows, then daily within seven days, for every applicable document", () => {
     const driver = { _docId: "d1", name: "Expiry Driver" };
     const dateFor = days => new Date(Date.parse("2026-11-07T00:00:00.000Z") + days * 86400000).toISOString().slice(0, 10);
-    for (const days of [40, 20, 10, 7, 6, 1, 0, -1]) {
-      const record = { driverId: "d1", driverName: "Expiry Driver", licenceValidTo: dateFor(days), cpcExpiry: dateFor(days) };
-      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => ["licenceValidTo", "cpcExpiry"].includes(issue.field));
-      expect(issues).toHaveLength(2);
+    const fields = ["licenceValidTo", "consentExpiry", "cpcExpiry", "tachoCardExpiry", "trainingExpiry"];
+    for (const days of [90, 61, 60, 31, 30, 15, 14, 8, 7, 6, 1, 0, -1]) {
+      const record = { driverId: "d1", driverName: "Expiry Driver", ...Object.fromEntries(fields.map(field => [field, dateFor(days)])) };
+      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => fields.includes(issue.field));
+      expect(issues).toHaveLength(fields.length);
       expect(issues.every(issue => issue.daysRemaining === days)).toBe(true);
     }
-    for (const days of [39, 21, 19, 11, 9, 8]) {
-      const record = { driverId: "d1", driverName: "Expiry Driver", licenceValidTo: dateFor(days), cpcExpiry: dateFor(days) };
-      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => ["licenceValidTo", "cpcExpiry"].includes(issue.field));
+    for (const days of [91, 121]) {
+      const record = { driverId: "d1", driverName: "Expiry Driver", ...Object.fromEntries(fields.map(field => [field, dateFor(days)])) };
+      const issues = evaluateCompliance([record], [driver], now).issues.filter(issue => fields.includes(issue.field));
       expect(issues).toHaveLength(0);
     }
   });
@@ -241,7 +242,7 @@ describe("production-safe manual evaluation preview", () => {
       expect(result.statusCode).toBe(200);
       expect(result.body).toMatchObject({ status: "preview_only", persisted: false, notified: false, activeDrivers: 1, openIssues: 1 });
       const firestoreCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("firestore.googleapis.com"));
-      expect(firestoreCalls).toHaveLength(4);
+      expect(firestoreCalls).toHaveLength(3);
       expect(firestoreCalls.every(([, options]) => options.headers.Authorization === "Bearer manager-id-token" && !options.method)).toBe(true);
       expect(firestoreCalls.some(([url]) => String(url).includes("ops_compliance_runtime"))).toBe(false);
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes("GOOGLE_MAILER"))).toBe(false);
