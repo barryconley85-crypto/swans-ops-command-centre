@@ -225,11 +225,15 @@ export default function ComplianceCentre() {
         const idMatches=allDrivers.filter((d:any)=>[d.id,d.driverId,d.driverCode].some(value=>value!==undefined&&String(value).trim().toLowerCase()===row.driverId.toLowerCase()));
         const resolvedName=endorsementNameAliases[nameKey(row.driverName)]||nameKey(row.driverName);
         const nameMatches=row.driverName?allDrivers.filter((d:any)=>nameKey(d.name)===resolvedName||nameKey(d.name).endsWith(" "+resolvedName)):[];
-        const driver=idMatches.length===1?idMatches[0]:idMatches.length>1?undefined:nameMatches.length===1?nameMatches[0]:undefined;
+        // Prefer a unique ID match. If the source ID is duplicated or stale, use a unique name match instead.
+        const driver=idMatches.length===1?idMatches[0]:nameMatches.length===1?nameMatches[0]:undefined;
         if(!driver){unmatched.push(row.driverId+(row.driverName?" / "+row.driverName:"")+" (line "+row.line+")");continue;}
         const key=driver._docId;
         if(!byDriver.has(key))byDriver.set(key,{driver,rows:[]});
         byDriver.get(key).rows.push(row);
+      }
+      if(unmatched.length){
+        throw new Error("Import stopped before saving. "+unmatched.length+" endorsement row(s) could not be matched safely: "+unmatched.join(", ")+". Check the driver ID/name in the source file and correct the driver register before importing again.");
       }
       for(const {driver,rows:driverRows} of byDriver.values()){
         const existing=records.find(r=>r.driverId===driver._docId)||records.find(r=>normalise(r.driverName)===normalise(driver.name));
