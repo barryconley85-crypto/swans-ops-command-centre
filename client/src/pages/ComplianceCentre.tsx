@@ -259,13 +259,16 @@ export default function ComplianceCentre() {
           importDetails.push({driverName:driver.name,driverId:row.driverId,code:row.code,points:row.points,offenceDate:row.offenceDate,expiryDate:row.expiryDate,status:"Imported"});
           imported++;
         }
-        if(endorsements.length===(previous.endorsements||[]).length)continue;
         const now=Date.now();
         const newLatestDate=newlyImportedRows.map(row=>row.convictionDate||row.offenceDate).filter(Boolean).sort((a,b)=>b.localeCompare(a))[0]||"";
         const previousChangeDate=previous.endorsementChangeDate||"";
         const hasLaterImportedDate=!!previous.endorsementChangeAlert&&!!newLatestDate&&!!previousChangeDate&&newLatestDate>previousChangeDate;
-        const endorsementChangeAlert=previous.endorsementChangeAlert?(!hasLaterImportedDate):newlyImportedRows.length>0;
-        const endorsementChangeDate=endorsementChangeAlert?(previous.endorsementChangeAlert?previousChangeDate:newLatestDate):previousChangeDate;
+        const allLatestDate=endorsements.map(item=>item.convictionDate||item.offenceDate).filter(Boolean).sort((a,b)=>b.localeCompare(a))[0]||"";
+        const recentExistingDate=!!allLatestDate&&new Date(allLatestDate+"T00:00:00").getTime()>=now-180*24*60*60*1000;
+        const endorsementChangeAlert=previous.endorsementChangeAlert?(!hasLaterImportedDate):newlyImportedRows.length>0||recentExistingDate;
+        const endorsementChangeDate=endorsementChangeAlert?(previous.endorsementChangeAlert?previousChangeDate:(newLatestDate||allLatestDate)):(previousChangeDate||allLatestDate);
+        const shouldSave=endorsements.length!==(previous.endorsements||[]).length||(!previous.endorsementChangeAlert&&endorsementChangeAlert)||hasLaterImportedDate;
+        if(!shouldSave)continue;
         const payload={...previous,driverId:driver._docId,driverName:driver.name,endorsements,endorsementChangeAlert,endorsementChangeDate,endorsementChangeReviewedAt:hasLaterImportedDate?now:previous.endorsementChangeReviewedAt,source:"coach-manager-endorsement-import",updatedAt:now,updatedBy:profile.displayName||profile.userId};
         if(existing)await updateDoc(doc(firebaseDb,"ops_driver_compliance",existing._docId),payload);
         else await addDoc(collection(firebaseDb,"ops_driver_compliance"),{...payload,createdAt:now,createdBy:profile.displayName||profile.userId});
