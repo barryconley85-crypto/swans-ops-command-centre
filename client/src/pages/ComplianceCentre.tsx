@@ -234,9 +234,8 @@ export default function ComplianceCentre() {
         if(!byDriver.has(key))byDriver.set(key,{driver,rows:[]});
         byDriver.get(key).rows.push(row);
       }
-      if(unmatched.length){
-        throw new Error("Import stopped before saving. "+unmatched.length+" endorsement row(s) could not be matched safely: "+unmatched.join(", ")+". Check the driver ID/name in the source file and correct the driver register before importing again.");
-      }
+      // Save every safely matched driver group. Unmatched rows are reported separately,
+      // rather than blocking valid endorsements for other drivers in the same export.
       for(const {driver,rows:driverRows} of byDriver.values()){
         const existing=records.find(r=>r.driverId===driver._docId)||records.find(r=>normalise(r.driverName)===normalise(driver.name));
         const previous=existing||emptyForm(driver._docId,driver.name);
