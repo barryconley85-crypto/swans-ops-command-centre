@@ -50,7 +50,11 @@ const parseDate = (value: string) => {
   const raw = value.trim(); if (!raw) return "";
   const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/); if (iso) return iso[0];
   const uk = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (uk) { const day = Number(uk[1]), month = Number(uk[2]), year = Number(uk[3]); const date = new Date(year, month - 1, day); if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return `${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`; }
+  const named = raw.match(/^(\d{1,2})[\\s-]+([A-Za-z]{3,9})[\\s-]+(\d{4})$/);
+  const monthNames=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+  const namedMonth=named?monthNames.findIndex(month=>month===named[2].slice(0,3).toLowerCase())+1:0;
+  const parts=uk?[Number(uk[1]),Number(uk[2]),Number(uk[3])]:named&&namedMonth?[Number(named[1]),namedMonth,Number(named[3])]:null;
+  if(parts){const [day,month,year]=parts;const date=new Date(year,month-1,day);if(date.getFullYear()===year&&date.getMonth()===month-1&&date.getDate()===day)return `${year}-${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;}
   return "";
 };
 const parseCsv = (source: string, delimiter: string) => {
@@ -221,7 +225,8 @@ export default function ComplianceCentre() {
       const byDriver=new Map<string,any>();
       for(const row of parsed){
         if(excludedEndorsementDriverIds.has(row.driverId.trim().toLowerCase())||["steven poolton","marcus welby"].includes(nameKey(row.driverName))){excluded++;continue;}
-        if(!row.driverId||!row.code||!row.offenceDate||!row.expiryDate||!Number.isInteger(row.points)||row.points<1||row.points>11)throw new Error("Invalid endorsement data on CSV line "+row.line+". Check the driver ID, dates and points.");
+        const invalidFields=[!row.driverId?"driver ID":"",!row.code?"endorsement code":"",!row.offenceDate?"offence date (unsupported or blank format)":"",!Number.isInteger(row.points)||row.points<1||row.points>11?"points (must be a whole number from 1 to 11)":"",!row.expiryDate?"points expiry date (unsupported or blank format)":""].filter(Boolean);
+        if(invalidFields.length)throw new Error("Invalid endorsement data on CSV line "+row.line+": "+invalidFields.join(", ")+". No endorsements were imported.");
         const idMatches=allDrivers.filter((d:any)=>[d.id,d.driverId,d.driverCode].some(value=>value!==undefined&&String(value).trim().toLowerCase()===row.driverId.toLowerCase()));
         const resolvedName=endorsementNameAliases[nameKey(row.driverName)]||nameKey(row.driverName);
         const exactNameMatches=row.driverName?allDrivers.filter((d:any)=>normalise(d.name)===normalise(row.driverName)):[];
