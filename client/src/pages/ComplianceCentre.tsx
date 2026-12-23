@@ -216,7 +216,7 @@ export default function ComplianceCentre() {
       const parsed=table.slice(1).map((cells,index)=>({
         line:index+2,driverId:(cells[idCol]||"").trim(),driverName:nameCol>=0?(cells[nameCol]||"").trim():"",code:(cells[codeCol]||"").trim().toUpperCase(),
         offenceDate:parseDate(cells[offenceCol]||""),convictionDate:convictionCol>=0?parseDate(cells[convictionCol]||""):"",
-        points:Number(cells[pointsCol]),expiryDate:parseDate(cells[expiryCol]||""),
+        points:Number(String(cells[pointsCol]||"").trim().replace(/[^0-9.-]/g,"")),rawPoints:String(cells[pointsCol]||"").trim(),expiryDate:parseDate(cells[expiryCol]||""),
         description:descriptionCol>=0?(cells[descriptionCol]||""):"",
         disqualified:disqualifiedCol>=0?(cells[disqualifiedCol]||""):"",
         disqualificationEndDate:disqualificationEndCol>=0?parseDate(cells[disqualificationEndCol]||""):""
@@ -225,7 +225,7 @@ export default function ComplianceCentre() {
       const byDriver=new Map<string,any>();
       for(const row of parsed){
         if(excludedEndorsementDriverIds.has(row.driverId.trim().toLowerCase())||["steven poolton","marcus welby"].includes(nameKey(row.driverName))){excluded++;continue;}
-        const invalidFields=[!row.driverId?"driver ID":"",!row.code?"endorsement code":"",!row.offenceDate?"offence date (unsupported or blank format)":"",!Number.isInteger(row.points)||row.points<1||row.points>11?"points (must be a whole number from 1 to 11)":"",!row.expiryDate?"points expiry date (unsupported or blank format)":""].filter(Boolean);
+        const invalidFields=[!row.driverId?"driver ID":"",!row.code?"endorsement code":"",!row.offenceDate?"offence date (unsupported or blank format)":"",!Number.isInteger(row.points)||row.points<1||row.points>11?"points value '"+(row.rawPoints||"(blank)")+"' (must be a whole number from 1 to 11)":"",!row.expiryDate?"points expiry date (unsupported or blank format)":""].filter(Boolean);
         if(invalidFields.length)throw new Error("Invalid endorsement data on CSV line "+row.line+": "+invalidFields.join(", ")+". No endorsements were imported.");
         const idMatches=allDrivers.filter((d:any)=>[d.id,d.driverId,d.driverCode].some(value=>value!==undefined&&String(value).trim().toLowerCase()===row.driverId.toLowerCase()));
         const resolvedName=endorsementNameAliases[nameKey(row.driverName)]||nameKey(row.driverName);
