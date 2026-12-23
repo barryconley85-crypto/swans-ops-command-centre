@@ -8,10 +8,12 @@ import { useState } from "react";
 
 export function WorkEmailGate() {
   const { signIn, signUp, resetPassword } = useWorkspace();
-  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
-  const [email, setEmail] = useState("");
+  const inviteParams = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
+  const isInvited = inviteParams.get("invite") === "1";
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">(isInvited ? "signup" : "signin");
+  const [email, setEmail] = useState(inviteParams.get("inviteEmail") || "");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(inviteParams.get("inviteName") || "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -37,7 +39,7 @@ export function WorkEmailGate() {
 
   const heading = mode === "signin" ? "Staff login" : mode === "signup" ? "Create account" : "Reset password";
   const description = mode === "signup"
-    ? "Enter your name, work email and choose a password."
+    ? isInvited ? "Your team invitation is ready. Confirm your details and choose a password to activate your account." : "Enter your name, work email and choose a password."
     : mode === "reset"
       ? "Enter your work email and we’ll send you a reset link."
       : "Sign in with your Swans Travel work email and password.";
@@ -88,6 +90,7 @@ export function WorkEmailGate() {
                     id="swans-name"
                     value={name}
                     onChange={event => setName(event.target.value)}
+                    readOnly={isInvited}
                     placeholder="Your name"
                     autoComplete="name"
                     className="h-12 rounded-xl border-[#E4E0D7] bg-white px-4 text-sm shadow-none placeholder:text-[#AAA69D] focus-visible:border-[#B08B3B] focus-visible:ring-[#B08B3B]/20"
@@ -102,6 +105,7 @@ export function WorkEmailGate() {
                   type="email"
                   value={email}
                   onChange={event => setEmail(event.target.value)}
+                  readOnly={isInvited}
                   placeholder="name@swanstravel.com"
                   autoComplete="email"
                   required
