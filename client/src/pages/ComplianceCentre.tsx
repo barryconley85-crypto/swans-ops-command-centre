@@ -222,11 +222,12 @@ export default function ComplianceCentre() {
         disqualificationEndDate:disqualificationEndCol>=0?parseDate(cells[disqualificationEndCol]||""):""
       })).filter(row=>row.driverId||row.code);
       let imported=0,alreadyPresent=0,excluded=0,unmatched:string[]=[];
+      const invalidRows:string[]=[];
       const byDriver=new Map<string,any>();
       for(const row of parsed){
         if(excludedEndorsementDriverIds.has(row.driverId.trim().toLowerCase())||["steven poolton","marcus welby"].includes(nameKey(row.driverName))){excluded++;continue;}
         const invalidFields=[!row.driverId?"driver ID":"",!row.code?"endorsement code":"",!row.offenceDate?"offence date (unsupported or blank format)":"",!Number.isInteger(row.points)||row.points<1||row.points>11?"points value '"+(row.rawPoints||"(blank)")+"' (must be a whole number from 1 to 11)":"",!row.expiryDate?"points expiry date (unsupported or blank format)":""].filter(Boolean);
-        if(invalidFields.length)throw new Error("Invalid endorsement data on CSV line "+row.line+": "+invalidFields.join(", ")+". No endorsements were imported.");
+        if(invalidFields.length){invalidRows.push("line "+row.line+": "+invalidFields.join(", "));continue;}
         const idMatches=allDrivers.filter((d:any)=>[d.id,d.driverId,d.driverCode].some(value=>value!==undefined&&String(value).trim().toLowerCase()===row.driverId.toLowerCase()));
         const resolvedName=endorsementNameAliases[nameKey(row.driverName)]||nameKey(row.driverName);
         const exactNameMatches=row.driverName?allDrivers.filter((d:any)=>normalise(d.name)===normalise(row.driverName)):[];
@@ -258,8 +259,8 @@ export default function ComplianceCentre() {
         else await addDoc(collection(firebaseDb,"ops_driver_compliance"),{...payload,createdAt:now,createdBy:profile.displayName||profile.userId});
       }
       await refresh();void triggerComplianceEvaluation();
-      const summary=imported+" endorsements imported, "+alreadyPresent+" already present, "+excluded+" excluded (former drivers)"+(unmatched.length?", "+unmatched.length+" unmatched IDs":"")+".";
-      if(unmatched.length)toast.warning(summary+" Unmatched: "+unmatched.join(", "));
+      const summary=imported+" endorsements imported, "+alreadyPresent+" already present, "+excluded+" excluded (former drivers), "+invalidRows.length+" invalid rows skipped.";
+      if(invalidRows.length||unmatched.length)toast.warning(summary+" "+[...invalidRows,...(unmatched.length?["Unmatched: "+unmatched.join(", ")]:[])].join("; "));
       else toast.success(summary);
     }catch(error){toast.error(error instanceof Error?error.message:"Endorsement import failed.");}
     finally{setImportingEndorsements(false);}
