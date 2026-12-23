@@ -341,7 +341,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await setDoc(doc(firebaseDb, "ops_invites", email), invitation);
     try {
       const idToken = await authUser.getIdToken();
-      const response = await fetch("/api/team-invitation-email", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` }, body: JSON.stringify({ recipientEmail: email, recipientName: displayName, roleLabel: String(value.roleLabel || value.memberRole || "Team member") }) });
+      const response = await fetch("/api/task-assignment-email", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` }, body: JSON.stringify({ action: "invite", recipientEmail: email, recipientName: displayName, roleLabel: String(value.roleLabel || value.memberRole || "Team member") }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.emailStatus !== "sent") throw new Error(result.error || `Invitation email could not be sent (HTTP ${response.status}).`);
     } catch (error) {
