@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { EmptyState, LoadError, PageHeader, Panel, PanelHeading, TinyButton } from "@/components/WorkspacePrimitives";
 import { Badge } from "@/components/ui/badge";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -16,7 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 export default function People() {
-  const { user } = useAuth(); const isManager = user?.isSuperuser; const isSuperuser = user?.isSuperuser;
+  const { user } = useAuth(); const { createTeamMember } = useWorkspace(); const isManager = user?.isSuperuser; const isSuperuser = user?.isSuperuser;
   const [open, setOpen] = useState(false); const [noteOpen, setNoteOpen] = useState(false); const [editOpen, setEditOpen] = useState(false); const [memberPendingDeactivation, setMemberPendingDeactivation] = useState<any>(null); const [teamForm, setTeamForm] = useState({ name: "", email: "", title: "Operations Coordinator", role: "coordinator", initials: "", colour: "#1D5C63" }); const [editForm, setEditForm] = useState({ id: 0, name: "", title: "", role: "coordinator", initials: "", colour: "#1D5C63", status: "active" }); const [noteForm, setNoteForm] = useState({ memberId: "", type: "recognition", note: "" });
   const team = trpc.operations.team.list.useQuery(); const rangeStart = localDateKey(addDays(new Date(), -29)); const rangeEnd = localDateKey(); const performance = trpc.operations.performance.overview.useQuery({ rangeStart, rangeEnd }, { enabled: isManager });
   const create = trpc.operations.team.create.useMutation({ onSuccess: async () => { await team.refetch(); await performance.refetch(); setOpen(false); setTeamForm({ name: "", email: "", title: "Operations Coordinator", role: "coordinator", initials: "", colour: "#1D5C63" }); toast.success("Team member added to the operations workspace."); }, onError: error => toast.error(error.message) });
@@ -24,7 +25,26 @@ export default function People() {
   const deactivateMember = trpc.operations.team.deactivate.useMutation({ onSuccess: async () => { await team.refetch(); await performance.refetch(); setMemberPendingDeactivation(null); toast.success("Team member access deactivated. Their historical operational records are retained."); }, onError: error => toast.error(error.message) });
   const cancelInvite = trpc.operations.team.cancelInvite.useMutation({ onSuccess: async () => { await team.refetch(); toast.success("Pending invitation cancelled."); }, onError: error => toast.error(error.message) });
   const note = trpc.operations.performance.createNote.useMutation({ onSuccess: async () => { await performance.refetch(); setNoteOpen(false); setNoteForm({ memberId: "", type: "recognition", note: "" }); toast.success("Performance note added."); }, onError: error => toast.error(error.message) });
-  const submitMember = () => { const initials = teamForm.initials || teamForm.name.split(" ").map(word => word[0]).join("").slice(0, 3).toUpperCase(); if (!teamForm.name.trim()) return toast.error("Add the team member’s name."); create.mutate({ displayName: teamForm.name, email: teamForm.email || undefined, jobTitle: teamForm.title, memberRole: teamForm.role as "manager" | "coordinator" | "dispatcher" | "on_call" | "viewer", initials, colour: teamForm.colour }); };
+  const submitMember = async () => {
+    const initials = teamForm.initials || teamForm.name.split(" ").map(word => word[0]).join("").slice(0, 3).toUpperCase();
+    if (!teamForm.name.trim()) return toast.error("Add the team member’s name.");
+    if (!teamForm.email.trim()) return toast.error("Add their Swans Travel work email so the invitation can be sent.");
+    try {
+      await createTeamMember({
+        displayName: teamForm.name.trim(),
+        email: teamForm.email.trim().toLowerCase(),
+        jobTitle: teamForm.title,
+        memberRole: teamForm.role,
+        roleLabel: teamForm.role === "manager" ? "Operations manager" : teamForm.role === "on_call" ? "On-call responder" : teamForm.role.charAt(0).toUpperCase() + teamForm.role.slice(1),
+        initials,
+        colour: teamForm.colour,
+      });
+      const databaseRole = teamForm.role === "manager" ? "lead" : teamForm.role === "coordinator" ? "coordinator" : "support";
+      create.mutate({ displayName: teamForm.name.trim(), email: teamForm.email.trim().toLowerCase(), jobTitle: teamForm.title, memberRole: databaseRole, initials, colour: teamForm.colour });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The invitation could not be sent.");
+    }
+  };
   const openEdit = (member: any) => { setEditForm({ id: member.id, name: member.displayName, title: member.jobTitle, role: member.memberRole === "support" ? "coordinator" : member.memberRole, initials: member.initials, colour: member.colour, status: member.status }); setEditOpen(true); };
   const submitEdit = () => { if (!editForm.name.trim()) return toast.error("The team member needs a name."); updateMember.mutate({ id: editForm.id, displayName: editForm.name.trim(), jobTitle: editForm.title.trim(), memberRole: editForm.role as WorkspaceRole, initials: editForm.initials.trim().toUpperCase().slice(0, 3), colour: editForm.colour, status: editForm.status }); };
   const submitNote = () => { if (!noteForm.memberId || !noteForm.note.trim()) return toast.error("Choose a person and write a useful note."); note.mutate({ teamMemberId: Number(noteForm.memberId), noteType: noteForm.type as "coaching" | "recognition", note: noteForm.note }); };
