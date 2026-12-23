@@ -58,7 +58,7 @@ export default function Home() {
     return () => { unsubscribe(); detachDiagnostic(); };
   }, [workspace.authUser?.uid, workspace.profile?.id, today, queryVersion]);
 
-  const dashboard = trpc.operations.dashboard.useQuery({ date: today, taskRows, rotaRows });
+  const dashboard = trpc.operations.dashboard.useQuery({ date: today, taskRows, rotaRows }, { enabled: tasksLoaded && rotaLoaded && Boolean(workspace.profile), retry: 2 });
   const snapshot = dashboard.data;
   const metrics = snapshot?.metrics;
   const firstName = user?.name?.split(" ")[0] || "there";
