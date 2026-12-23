@@ -9,7 +9,7 @@ import { firebaseDb } from "@/lib/firebase";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { AlertTriangle, ArrowRight, Check, ChevronRight, ClipboardCheck, Clock3, Loader2, RadioTower, ShieldCheck, UsersRound, Activity, CalendarDays } from "lucide-react";
 import { Link } from "wouter";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function Home() {
   const { user } = useAuth();
@@ -21,6 +21,20 @@ export default function Home() {
   const [rotaLoaded, setRotaLoaded] = useState(false);
   const [dataError, setDataError] = useState<Error | null>(null);
   const [queryVersion, setQueryVersion] = useState(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryCount = useRef(0);
+  const scheduleInitialRetry = () => {
+    if (retryTimer.current || retryCount.current >= 3) return;
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      retryCount.current += 1;
+      setDataError(null);
+      setTasksLoaded(false);
+      setRotaLoaded(false);
+      setQueryVersion(value => value + 1);
+    }, 1500);
+  };
+  useEffect(() => () => { if (retryTimer.current) clearTimeout(retryTimer.current); }, []);
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
   useEffect(() => {
     const timer = window.setInterval(() => setCurrentHour(new Date().getHours()), 60_000);
@@ -58,7 +72,7 @@ export default function Home() {
     return () => { unsubscribe(); detachDiagnostic(); };
   }, [workspace.authUser?.uid, workspace.profile?.id, today, queryVersion]);
 
-  const dashboard = trpc.operations.dashboard.useQuery({ date: today, taskRows, rotaRows }, { enabled: tasksLoaded && rotaLoaded && Boolean(workspace.profile), retry: 2 });
+  const dashboard = trpc.operations.dashboard.useQuery({ date: today, taskRows, rotaRows });
   const snapshot = dashboard.data;
   const metrics = snapshot?.metrics;
   const firstName = user?.name?.split(" ")[0] || "there";
