@@ -136,6 +136,23 @@ export default function ComplianceCentre() {
     },()=>toast.error("Compliance records could not be loaded."));
     return ()=>{ unsubscribe(); console.info("[Firestore read audit]", { time:new Date().toISOString(), page:window.location.pathname, event:"listener-detached", collection:"ops_driver_compliance" }); };
   },[]);
+  // Backfill the red review flag for recent convictions already stored before this feature existed.
+  // A later imported conviction sets endorsementChangeReviewedAt, preventing this from re-flagging it.
+  useEffect(()=>{
+    if(!firebaseDb||!records.length)return;
+    const cutoff=Date.now()-180*24*60*60*1000;
+    for(const record of records){
+      if(record.endorsementChangeAlert||record.endorsementChangeReviewedAt)continue;
+      const latestDate=(record.endorsements||[]).map(item=>item.convictionDate||item.offenceDate).filter(Boolean).sort((a,b)=>b.localeCompare(a))[0];
+      if(!latestDate||new Date(latestDate+"T00:00:00").getTime()<cutoff)continue;
+      void updateDoc(doc(firebaseDb,"ops_driver_compliance",record._docId),{
+        endorsementChangeAlert:true,
+        endorsementChangeDate:latestDate,
+        updatedAt:Date.now(),
+        updatedBy:"system-recent-conviction-backfill"
+      }).catch(error=>console.warn("[compliance] recent conviction flag backfill failed",record.driverName,error));
+    }
+  },[records]);
   useEffect(()=>{
     if(!firebaseDb)return;
     return onSnapshot(query(collection(firebaseDb,"ops_compliance_alerts")),snap=>{
