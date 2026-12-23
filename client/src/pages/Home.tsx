@@ -82,7 +82,7 @@ export default function Home() {
   const syncOnCallTasks = trpc.operations.onCall.syncTasks.useMutation();
   useEffect(() => { if (user?.canManageOperations && snapshot?.outstandingOnCall?.length) void syncOnCallTasks.mutate({}); }, [user?.canManageOperations, snapshot?.outstandingOnCall?.length]);
 
-  if (dashboard.isError || dataError) return <LoadError message={dataError?.message || "The live command board is temporarily unavailable."} onRetry={() => { setDataError(null); setQueryVersion(value => value + 1); }} />;
+  if (dataError) return <LoadError message={dataError.message || "The live command board is temporarily unavailable."} onRetry={() => { setDataError(null); setQueryVersion(value => value + 1); }} />;
   if (dashboard.isLoading || !tasksLoaded || !rotaLoaded) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-[#28C5C0]" /></div>;
 
   const completion = metrics?.totalTasks ? Math.round(((metrics.completeCount ?? 0) / metrics.totalTasks) * 100) : 0;
