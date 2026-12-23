@@ -328,7 +328,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await deleteDoc(doc(firebaseDb, collectionMap.taskAttachments, resource._docId));
     writeAudit("deleted", "taskAttachments", resource._docId, { taskId: resource.taskId, title: resource.title, url: resource.url });
   }, [profile, writeAudit]);
-  const createTeamMember = useCallback(async (value: Record<string, unknown>) => { if (!firebaseDb || !profile || profile.memberRole !== "lead") throw new Error("Only the operations lead can add a team member."); const email = String(value.email || "").trim().toLowerCase(); if (!email.endsWith("@swanstravel.com")) throw new Error("Use the colleague’s Swans Travel work email."); const memberId = numericId(); const invitation: Member & { createdAt: number; createdBy: string; depotSlug?: string } = { id: memberId, userId: "", email, displayName: String(value.displayName), jobTitle: String(value.jobTitle), memberRole: value.memberRole as Member["memberRole"], initials: String(value.initials), colour: String(value.colour), status: "invited", ...(value.depotSlug ? { depotSlug: String(value.depotSlug) } : {}), createdAt: now(), createdBy: profile.userId }; await setDoc(doc(firebaseDb, "ops_invites", email), invitation); writeAudit("created", "members", email, invitation); setInvitations(current => [...current.filter(member => member.email !== email), invitation]); return invitation; }, [profile, writeAudit]);
+  const createTeamMember = useCallback(async (value: Record<string, unknown>) => {
+    if (!firebaseDb || !firebaseAuth || !authUser || !profile || profile.memberRole !== "lead") throw new Error("Only the operations lead can invite a team member.");
+    const email = String(value.email || "").trim().toLowerCase();
+    const displayName = String(value.displayName || "").trim();
+    if (!email.endsWith("@swanstravel.com")) throw new Error("Use the colleague’s Swans Travel work email.");
+    if (!displayName) throw new Error("Enter the team member’s full name.");
+    const existingMember = memberProfiles.find(member => member.email.toLowerCase() === email);
+    if (existingMember?.status === "active") throw new Error("This email already belongs to an active team member.");
+    const memberId = existingMember?.id || numericId();
+    const invitation: Member & { createdAt: number; createdBy: string; depotSlug?: string } = { id: memberId, userId: "", email, displayName, jobTitle: String(value.jobTitle || "Team member"), memberRole: value.memberRole as Member["memberRole"], initials: String(value.initials || displayName.split(" ").map(part => part[0]).join("").slice(0, 3).toUpperCase()), colour: String(value.colour || "#1D5C63"), status: "invited", ...(value.depotSlug ? { depotSlug: String(value.depotSlug) } : {}), createdAt: now(), createdBy: profile.userId };
+    await setDoc(doc(firebaseDb, "ops_invites", email), invitation);
+    try {
+      const idToken = await authUser.getIdToken();
+      const response = await fetch("/api/team-invitation-email", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` }, body: JSON.stringify({ recipientEmail: email, recipientName: displayName, roleLabel: String(value.roleLabel || value.memberRole || "Team member") }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.emailStatus !== "sent") throw new Error(result.error || `Invitation email could not be sent (HTTP ${response.status}).`);
+    } catch (error) {
+      if (!existingMember) await deleteDoc(doc(firebaseDb, "ops_invites", email)).catch(() => undefined);
+      throw error;
+    }
+    writeAudit("created", "members", email, invitation);
+    setInvitations(current => [...current.filter(member => member.email !== email), invitation]);
+    return invitation;
+  }, [authUser, memberProfiles, profile, writeAudit]);
   const cancelTeamInvitation = useCallback(async (email: string) => { if (!firebaseDb || profile?.memberRole !== "lead") throw new Error("Only the operations lead can cancel an invitation."); await deleteDoc(doc(firebaseDb, "ops_invites", email)); writeAudit("deleted", "members", email, { email }); setInvitations(current => current.filter(member => member.email !== email)); }, [profile, writeAudit]);
   const value = useMemo(() => ({ authUser, profile, loading, error, state: workspaceState, refresh, registerDemand, unregisterDemand, signIn, signUp, resetPassword, logout, add, sendTaskAssignmentEmail, patch, remove, addTaskResource, removeTaskResource, createTeamMember, cancelTeamInvitation }), [authUser, profile, loading, error, workspaceState, refresh, registerDemand, unregisterDemand, signIn, signUp, resetPassword, logout, add, patch, remove, addTaskResource, removeTaskResource, createTeamMember, cancelTeamInvitation]); return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
