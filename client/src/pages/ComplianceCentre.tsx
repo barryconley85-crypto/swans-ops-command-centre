@@ -224,9 +224,11 @@ export default function ComplianceCentre() {
         if(!row.driverId||!row.code||!row.offenceDate||!row.expiryDate||!Number.isInteger(row.points)||row.points<1||row.points>11)throw new Error("Invalid endorsement data on CSV line "+row.line+". Check the driver ID, dates and points.");
         const idMatches=allDrivers.filter((d:any)=>[d.id,d.driverId,d.driverCode].some(value=>value!==undefined&&String(value).trim().toLowerCase()===row.driverId.toLowerCase()));
         const resolvedName=endorsementNameAliases[nameKey(row.driverName)]||nameKey(row.driverName);
+        const exactNameMatches=row.driverName?allDrivers.filter((d:any)=>normalise(d.name)===normalise(row.driverName)):[];
         const nameMatches=row.driverName?allDrivers.filter((d:any)=>nameKey(d.name)===resolvedName||nameKey(d.name).endsWith(" "+resolvedName)):[];
-        // Prefer a unique ID match. If the source ID is duplicated or stale, use a unique name match instead.
-        const driver=idMatches.length===1?idMatches[0]:nameMatches.length===1?nameMatches[0]:undefined;
+        // Coach Manager exports can carry an ID that does not match the app's driver directory.
+        // A unique exact full-name match is the strongest safe link for these rows.
+        const driver=exactNameMatches.length===1?exactNameMatches[0]:idMatches.length===1?idMatches[0]:nameMatches.length===1?nameMatches[0]:undefined;
         if(!driver){unmatched.push(row.driverId+(row.driverName?" / "+row.driverName:"")+" (line "+row.line+")");continue;}
         const key=driver._docId;
         if(!byDriver.has(key))byDriver.set(key,{driver,rows:[]});
